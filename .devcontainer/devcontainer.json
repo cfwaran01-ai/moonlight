@@ -1,0 +1,12 @@
+{
+  "name": "Moonlight Odoo 19",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "forwardPorts": [8069],
+  "portsAttributes": {
+    "8069": {"label": "Moonlight Odoo", "onAutoForward": "notify"}
+  },
+  "postStartCommand": "bash .devcontainer/start.sh"
+}

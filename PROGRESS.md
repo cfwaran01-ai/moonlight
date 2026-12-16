@@ -23,3 +23,6 @@ Ten local tests passed. Private preview generated with provisional positions. No
 
 ## Staging components
 15 local tests passed including simulated ORM payment review and station grouping. Manifest path and CSS braces checked. No working local Chromium or Docker. Verify POS assets visually, real ORM fields and station mappings in staging. No printer, live API, private product export or persistent test host connected.
+
+## Codespaces
+Added postStart automation. JSON and Bash syntax plus mocked first boot and restart passed. Actual Codespace and login pending. Use private port 8069 only. Stop when idle. Rebuilds or deletion can lose Docker volumes. Use synthetic data.
