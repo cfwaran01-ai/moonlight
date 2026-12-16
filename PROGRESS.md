@@ -20,3 +20,6 @@
 
 ## Floor preparation
 Ten local tests passed. Private preview generated with provisional positions. No actual coordinates, POS assignments or Odoo import verified. See [layout](docs/layout.md).
+
+## Staging components
+15 local tests passed including simulated ORM payment review and station grouping. Manifest path and CSS braces checked. No working local Chromium or Docker. Verify POS assets visually, real ORM fields and station mappings in staging. No printer, live API, private product export or persistent test host connected.
