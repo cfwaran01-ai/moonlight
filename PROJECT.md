@@ -34,3 +34,8 @@
 - [ ] Identify inventory/accounting/reporting and custom integrations.
 - [ ] Plan authorized data export and mapping to Odoo 19 Community.
 - [ ] Record feature parity gaps and approvals before implementation.
+
+## Additional acceptance criteria
+- QR catalog and optional table orders, management dashboard, recipe consumption where needed and kitchen status display.
+- Verify administrator, manager, cashier, waiter, kitchen and accountant privileges separately.
+- Keep Sahal API disabled pending official documentation and explicit authorization.
