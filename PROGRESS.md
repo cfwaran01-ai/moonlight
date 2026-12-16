@@ -12,4 +12,8 @@
 ## Settings review and offline reconciliation
 - Source confirmed as Odoo 19 Community. See [audit](docs/audit.md) for settings, evidence limits and migration sequence. Both catalog pages checked for names and prices.
 - [Sahal offline review](docs/sahal.md) passes four synthetic tests via python -m unittest discover -s tests. Actual export adapter and Odoo integration pending.
-- No Actions run returned for initial setup commit. Next verify installation, inspect kitchen routing, confirm role matrix and obtain private exports before staging migration.
+- User screenshot confirms Restaurant install #1 and #2 passed. Next inspect kitchen routing, confirm role matrix and obtain private exports before staging migration.
+
+## Catalog staging
+- Added [catalog converter](docs/catalog.md) and synthetic repeat-import check. Seven local tests passed including four Sahal tests. Fixture generation, shell and YAML syntax passed. Odoo ORM check awaits Actions.
+- No real exports or production writes. Next check Actions, validate private mappings, and confirm layout coordinates and kitchen routing.
