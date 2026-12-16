@@ -1,22 +1,16 @@
-# Moonlight ERP — Odoo 19 Community
+# Moonlight Café · Odoo 19 Community
 
-Custom restaurant ERP extensions for Moonlight Café, based on **Odoo 19 Community Edition**.
+See [scope](PROJECT.md) and [verification status](PROGRESS.md). This development stack uses synthetic data only. No live connectors.
 
-**Status:** Initial project setup. The existing production Odoo instance has not yet been audited. This repository does not yet include a runnable Odoo installation or a completed POS application.
+## First installation
+On a private machine with Docker Compose v2, run from the repository root in Bash or WSL.
 
-## Goals
-- Reproduce the existing restaurant POS workflows and floor/table layout, based on a read-only audit.
-- Import authorized product names, categories, prices, and images from the existing system.
-- Support desktop, tablets, and phones.
-- Prefer standard Odoo 19 Community capabilities, adding compatible community modules or custom addons only for proven gaps.
-- Assess offline POS and safe reconnection/synchronization behavior before implementation.
-- Start with Sahal Excel reconciliation; add an API adapter only when official documentation and credentials are available.
-- Keep all production access and customer/business records private.
+```sh
+(umask 077 && set -C && echo "DB_PASSWORD=$(openssl rand -hex 32)" > .env)
+sh tests/install.sh
+docker compose up -d web
+```
 
-## Getting started
-1. Review [PROJECT.md](PROJECT.md) and [PROGRESS.md](PROGRESS.md).
-2. Inspect the source Odoo system through an authorized read-only session; never enter credentials in public files.
-3. Document the precise feature differences between the source and Odoo 19 Community.
-4. Build isolated custom addons and repeatable local test/deployment configuration.
+Open http://127.0.0.1:8069 and change the initial Odoo administrator password immediately. Keep the server on loopback. The database user is privileged for isolated testing. Do not expose this stack or reuse production secrets. Scheduled jobs are disabled. Use `docker compose stop` and `docker compose start` to retain the database and filestore. Keep the original .env for restarts.
 
-**Never commit** `.env`, backups, API tokens, production data, or confidential exports. A public repository is for source code only.
+The installer checks module state, not business workflows. CI uses disposable storage. Persistent free hosting has not been verified. Store private exports outside the checkout.

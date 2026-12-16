@@ -29,3 +29,10 @@ venv/
 .idea/
 .DS_Store
 Thumbs.db
+
+*.xlsx
+*.xls
+*.csv
+*.ods
+*.sql.gz
+*.tar*

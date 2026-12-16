@@ -1,0 +1,13 @@
+name: Restaurant install
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          export DB_PASSWORD=$(openssl rand -hex 24)
+          sh tests/install.sh
