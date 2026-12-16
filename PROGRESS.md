@@ -8,3 +8,8 @@
 
 ## Isolated environment
 - Added Compose, local installation instructions, Community dependency addon and disposable installation check. YAML, shell syntax and manifest checked locally. Docker unavailable here. Verify CI before claiming installation.
+
+## Settings review and offline reconciliation
+- Source confirmed as Odoo 19 Community. See [audit](docs/audit.md) for settings, evidence limits and migration sequence. Both catalog pages checked for names and prices.
+- [Sahal offline review](docs/sahal.md) passes four synthetic tests via python -m unittest discover -s tests. Actual export adapter and Odoo integration pending.
+- No Actions run returned for initial setup commit. Next verify installation, inspect kitchen routing, confirm role matrix and obtain private exports before staging migration.
