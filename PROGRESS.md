@@ -17,3 +17,6 @@
 ## Catalog staging
 - Added [catalog converter](docs/catalog.md) and synthetic repeat-import check. Seven local tests passed including four Sahal tests. Fixture generation, shell and YAML syntax passed. Odoo ORM check awaits Actions.
 - No real exports or production writes. Next check Actions, validate private mappings, and confirm layout coordinates and kitchen routing.
+
+## Floor preparation
+Ten local tests passed. Private preview generated with provisional positions. No actual coordinates, POS assignments or Odoo import verified. See [layout](docs/layout.md).
