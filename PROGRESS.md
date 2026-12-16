@@ -34,3 +34,6 @@ Added postStart automation. JSON and Bash syntax plus mocked first boot and rest
 
 ## Kitchen and training roles
 Standalone moonlight_kitchen backend app and staging-only role script added. 20 tests and JS/XML syntax checks passed locally. Odoo verification pending. No secrets in source.
+
+## Training access
+Installed kitchen module and provisioned isolated training identities with a POS-only waiter. Odoo role checks passed before and after provisioning. Test credentials remain private. Staging web service restarted. See [Kitchen guide](docs/kitchen.md). Ticket integration and browser printing still need verification.
