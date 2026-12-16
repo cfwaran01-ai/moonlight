@@ -1,0 +1,36 @@
+# Project specification
+
+## Source and target
+- Existing production POS: https://moonlight.sagalapps.com/pos/ui/1/login
+- Target: **Odoo 19 Community Edition**, not a from-scratch ERP.
+- GitHub repository: `cfwaran01-ai/moonlight` (public).
+- Business: Moonlight Café, single location.
+- UI language: English.
+- Design: replicate existing workflow and floor layout, then apply premium black-and-white Moonlight branding subject to audit.
+
+## Scope
+- Restaurant POS: menus, ordering, floors/tables, payments, receipts, cashiers, waiters, kitchen workflows.
+- Related inventory, purchasing, accounting/reporting, and employee access as supported by Odoo Community and approved addons.
+- Product import: categories, names, prices, and photographs from authorized export.
+- Desktop, tablet, and mobile usability.
+- Offline POS with safe sync/conflict strategy where technically feasible; test against actual Odoo 19 POS behavior.
+- Configurable payments; Sahal **Excel reconciliation first**. Live Sahal API is a later optional phase requiring official documentation.
+- Test hosting: prefer a low-cost/free environment if reliable persistent PostgreSQL/storage is available; otherwise local Docker is the initial environment.
+
+## Implementation rules
+1. Audit the existing system read-only; do not guess current settings or data.
+2. Reuse upstream Odoo 19 Community modules and compatible open-source additions, respecting licenses. Do not copy third-party proprietary code.
+3. Develop version-specific custom addons only for missing requirements.
+4. Use a separate development database; never modify the live production database.
+5. Use short, targeted file inspection, incremental changes, and focused tests to control AI token use.
+6. Keep `PROGRESS.md` current with completed tasks, blockers, and next steps.
+7. Never publish credentials, customer data, real transaction exports, backups, or financial records.
+
+## Audit checklist
+- [ ] Confirm source Odoo edition/version and installed modules.
+- [ ] Document POS login, screen flows, product categories, prices, photos, and payment methods.
+- [ ] Document restaurant floors, table positions/names, splits/transfers, kitchen, and receipts.
+- [ ] Identify current employee roles and access controls without exporting personal information.
+- [ ] Identify inventory/accounting/reporting and custom integrations.
+- [ ] Plan authorized data export and mapping to Odoo 19 Community.
+- [ ] Record feature parity gaps and approvals before implementation.
