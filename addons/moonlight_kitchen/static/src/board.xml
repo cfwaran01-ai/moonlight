@@ -1,0 +1,29 @@
+<templates xml:space="preserve">
+<t t-name="moonlight_kitchen.Board">
+    <main class="ml-board">
+        <header><strong>MOONLIGHT / Kitchen</strong>
+            <button t-on-click="() => this.refresh()">Refresh <t t-esc="state.updated"/></button>
+        </header>
+        <p role="alert" t-if="state.error" t-esc="state.error"/>
+        <p t-elif="state.busy">Loading tickets…</p>
+        <p t-elif="!state.rows.length">No open tickets in the last 24 hours.</p>
+        <section>
+            <article t-foreach="state.rows" t-as="row" t-key="row.id">
+                <strong>Moonlight Café · <t t-esc="labels[row.stage]"/></strong>
+                <h2><t t-if="row.table !== 'Takeaway'">Table </t><t t-esc="row.table"/></h2>
+                <small t-esc="row.ref"/>
+                <p t-if="row.changed">Updated order — check previous items before preparing.</p>
+                <div t-foreach="row.items" t-as="item" t-key="item_index">
+                    <b><t t-esc="item.qty"/> × </b><t t-esc="item.name"/>
+                    <small t-if="item.note" t-esc="item.note"/>
+                </div>
+                <p t-if="row.note" t-esc="row.note"/>
+                <footer>
+                    <button t-on-click="printTicket" t-att-disabled="state.error">Print</button>
+                    <button t-on-click="() => this.refresh(row)" t-att-disabled="state.error" t-esc="next[row.stage]"/>
+                </footer>
+            </article>
+        </section>
+    </main>
+</t>
+</templates>

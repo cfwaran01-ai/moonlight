@@ -31,3 +31,6 @@ Added postStart automation. JSON and Bash syntax plus mocked first boot and rest
 - Codespace connected with private port forwarding. [Migration](docs/staging-import.md) passed rollback-only run, staging commit and independent ORM verification. Source geometry supersedes the provisional grid. Product photos, category links, prices, floor assignments and payment method links checked. No POS orders created.
 - Private database and filestore archives checked within Codespaces. No private files tracked. 18 local tests passed. Production accessed through read-only exports.
 - Next verify visual rendering, QR ordering, employee access, kitchen output, printer and receipt parity in staging. No live financial integration, staff credentials, opening balances or transaction history migrated.
+
+## Kitchen and training roles
+Standalone moonlight_kitchen backend app and staging-only role script added. 20 tests and JS/XML syntax checks passed locally. Odoo verification pending. No secrets in source.

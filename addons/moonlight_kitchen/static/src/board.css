@@ -1,0 +1,15 @@
+.ml-board{height:100%;overflow:auto;background:#151515;color:white;padding:clamp(12px,3vw,38px)}
+.ml-board header,.ml-board footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ml-board header{font-size:20px;margin-bottom:22px;letter-spacing:.04em}
+.ml-board section{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:18px;align-items:start}
+.ml-board article{color:#171717;background:white;border-radius:14px;padding:20px;font-size:18px;overflow-wrap:anywhere}
+.ml-board article div{border-top:1px dashed #aaa;padding:12px 0}
+.ml-board h2{font-size:28px;color:inherit;margin:10px 0 0}
+.ml-board small{display:block;margin:4px 0 10px;font-size:15px}
+.ml-board button{background:white;color:#111;border:1px solid #111;border-radius:10px;padding:10px 16px;min-height:46px;font-size:16px}
+.ml-board footer button:last-child{background:#111;color:white;flex:1}
+@media print{
+ body:has(.ml-print) :is(.o_main_navbar,.ml-board header,.ml-board footer,.ml-board>p,.ml-board article:not(.ml-print)){display:none!important}
+ body:has(.ml-print),body:has(.ml-print) :is(.o_action_manager,.o_action,.ml-board,.ml-board section,.ml-print){display:block!important;background:white!important;color:black!important;padding:0!important;height:auto!important;overflow:visible!important}
+ .ml-board .ml-print{width:100%;max-width:72mm;font:12pt monospace}
+}
