@@ -37,3 +37,6 @@ Standalone moonlight_kitchen backend app and staging-only role script added. 20 
 
 ## Training access
 Installed kitchen module and provisioned isolated training identities with a POS-only waiter. Odoo role checks passed before and after provisioning. Test credentials remain private. Staging web service restarted. See [Kitchen guide](docs/kitchen.md). Ticket integration and browser printing still need verification.
+
+## Kitchen verification
+The Odoo shell integration test passed for sent orders, revisions, stale actions, service and cancellation. No test orders or sessions remained. Odoo registered the kitchen menu and all three assets. The client mock checks polling, status calls and browser print invocation. Physical print output and live UI remain unverified. Added missing-PIN protection for the original staging administrator.

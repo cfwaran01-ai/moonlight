@@ -76,15 +76,29 @@ def provision(env):
         require(allowed==(role in ('administrator','manager','kitchen')),role+' kitchen access')
     for model in ['pos.order','account.move','pos.payment']:
         require(not env[model].with_user(users['kitchen']).has_access('read'),model+' kitchen access')
+    # Odoo includes the original administrator automatically on POS manager writes.
+    default_admin=cfg.advanced_employee_ids.filtered(lambda emp: emp.user_id==env.ref('base.user_admin'))
+    added_pin=False
+    if default_admin and not default_admin.ensure_one().pin:
+        used=set((cfg.advanced_employee_ids|cfg.basic_employee_ids|cfg.minimal_employee_ids).mapped('pin'))
+        pin=str(10000000+secrets.randbelow(90000000))
+        while pin in used:
+            pin=str(10000000+secrets.randbelow(90000000))
+        default_admin.pin=pin
+        added_pin=True
+        lines.append('POS PIN original staging administrator  '+pin)
+    require(all((cfg.advanced_employee_ids|cfg.basic_employee_ids|cfg.minimal_employee_ids).mapped('pin')), 'Missing PIN')
     env.flush_all()
-    if not existing and os.environ.get('ML_APPLY')=='yes':
+    if (not existing or added_pin) and os.environ.get('ML_APPLY')=='yes':
+        if existing:
+            output=Path('/tmp/moonlight-original-pos.txt')
         with open(os.open(output,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),'w') as stream:
             stream.write('\n'.join(lines)+'\n')
         env.cr.commit()
         print('ROLES COMMITTED')
     else:
         env.cr.rollback()
-        print('ROLES VERIFIED' if existing else 'ROLES DRY RUN PASSED')
+        print('ROLES VERIFIED' if existing and not added_pin else 'ROLES DRY RUN PASSED')
 
 
 try:
