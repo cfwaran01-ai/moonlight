@@ -102,6 +102,15 @@ class TestMoonlightCredit(TestPoSCommon):
         self.assertIn("error", orders.moonlight_credit_checkout(copy.deepcopy(payload), self.pin))
         self.assertFalse(self.env["pos.order"].search([("uuid", "=", payload["uuid"])]))
 
+    def test_existing_pay_later_method_still_works_with_approval(self):
+        payload = self._payload(self.pay_later_pm)
+        result = self.env["pos.order"].with_user(self.cashier).moonlight_credit_checkout(
+            copy.deepcopy(payload), self.pin,
+        )
+        self.assertIn("data", result)
+        order = self.env["pos.order"].search([("uuid", "=", payload["uuid"])])
+        self.assertEqual(order.account_move.amount_residual, 20)
+
     def test_no_pin_enrollment_by_cashier(self):
         with self.assertRaises(AccessError), self.cr.savepoint():
             self.env["moonlight.credit.pin.wizard"].with_user(self.cashier).create({

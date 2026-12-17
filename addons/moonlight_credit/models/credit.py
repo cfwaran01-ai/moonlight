@@ -241,7 +241,7 @@ class PosOrder(models.Model):
                 or currency.compare_amounts(self.amount_total, 0) <= 0
                 or currency.compare_amounts(self.amount_total, scope["amount"]) != 0
                 or len(self.payment_ids) != 1
-                or self.payment_ids.payment_method_id != self.config_id.moonlight_credit_method_id
+                or self.payment_ids.payment_method_id not in self.config_id.payment_method_ids
                 or self.payment_ids.payment_method_id.type != "pay_later"
                 or currency.compare_amounts(self.amount_paid, self.amount_total) != 0
                 or self.amount_return or not self.config_id.invoice_journal_id):
@@ -354,9 +354,9 @@ class PosOrder(models.Model):
             return {"error": _("No unique administrator authorization. Check the approval PIN or administrator enrollment.")}
         privileged.write({"moonlight_credit_attempts": 0, "moonlight_credit_blocked_until": False})
         # Reject an arbitrary caller payload which might otherwise use non-credit accounting.
-        method_id = session.config_id.moonlight_credit_method_id.id
+        allowed_ids = session.config_id.payment_method_ids.filtered(lambda m: m.type == "pay_later").ids
         for command in payload.get("payment_ids", []):
-            if len(command) >= 3 and command[0] in (0, 1) and command[2].get("payment_method_id") not in (None, method_id):
+            if len(command) >= 3 and command[0] in (0, 1) and command[2].get("payment_method_id") not in [None, *allowed_ids]:
                 raise ValidationError(_("Mixed checkout payments are not supported for credit sales."))
         scope = {"cr": self.env.cr, "uuid": uuid, "session": session.id, "partner": partner.id,
                  "company": session.company_id.id, "amount": amount, "administrator": matched.id}
