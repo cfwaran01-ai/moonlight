@@ -18,7 +18,7 @@ class TestMoonlightCredit(TestPoSCommon):
             company_id=cls.company.id, company_ids=[Command.set(cls.company.ids)],
         )
         cls.cashier = new_test_user(
-            cls.env, login="credit_test_cashier", groups="point_of_sale.group_pos_user",
+            cls.env, login="credit_test_cashier", groups="base.group_user,point_of_sale.group_pos_user",
             company_id=cls.company.id, company_ids=[Command.set(cls.company.ids)],
         )
         cls.pin = str(secrets.randbelow(90000000) + 10000000)

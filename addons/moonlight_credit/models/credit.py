@@ -303,7 +303,7 @@ class PosOrder(models.Model):
                 "total": m.amount_total, "residual": m.amount_residual,
                 "currency": m.currency_id.name, "state": m.payment_state,
                 "payments": [{
-                    "date": fields.Date.to_string(p.get("date")),
+                    "date": str(p.get("date") or ""),
                     "amount": p.get("amount"),
                     "label": p.get("journal_name") or p.get("ref") or "",
                 } for p in (m.invoice_payments_widget or {}).get("content", [])],
@@ -391,7 +391,7 @@ class PosPayment(models.Model):
         return payments
 
     def write(self, vals):
-        if {"amount", "payment_method_id", "pos_order_id", "is_change"} & vals.keys():
+        if {"amount", "payment_method_id", "pos_order_id", "is_change", "account_move_id"} & vals.keys():
             self._moonlight_check_final()
             result = super().write(vals)
             self._moonlight_check_final()

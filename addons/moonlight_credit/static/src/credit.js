@@ -78,8 +78,8 @@ patch(OrderPaymentValidation.prototype, {
                 alert(pos, _t("Could not prepare this order. Please retry."));
                 return false;
             }
-            order.setToInvoice(true);
             const serialized = order.serializeForORM({ keepCommands: true });
+            serialized.to_invoice = true;
             // Never mark a local order as paid or queue a PIN while offline.
             const response = await orm.call("pos.order", "moonlight_credit_checkout", [
                 serialized, pin,

@@ -35,14 +35,12 @@
     left: 50%;
     top: 50%;
     width: min(85vw, 650px);
-    height: min(82vh, 680px);
-    opacity: 0.23;
+    height: min(90vh, 720px);
+    opacity: .45;
     pointer-events: none;
     background:
-        radial-gradient(ellipse at 30% 60%, #c7b7a73b 0%, transparent 31%),
-        radial-gradient(ellipse at 62% 48%, #d9c5b64d 0%, transparent 29%),
-        radial-gradient(ellipse at 43% 26%, #dacbc53b 0%, transparent 26%),
-        radial-gradient(ellipse at 55% 78%, #c8b3a83b 0%, transparent 19%);
+        url("/moonlight_pos_saver/static/src/smoke.png") center / contain no-repeat,
+        radial-gradient(ellipse at 48% 46%, #d9c5b612 0%, transparent 47%);
     transform: translate(-50%, -40%) rotate(-14deg);
     animation: moonlight-smoke-drift 23s ease-in-out infinite alternate;
 }
@@ -50,18 +48,18 @@
     animation-duration: 31s;
     animation-delay: -13s;
     transform-origin: 38% 72%;
-    opacity: 0.30;
+    opacity: .48;
 }
 .moonlight-smoke-three {
     animation-duration: 39s;
     animation-delay: -27s;
     transform-origin: 66% 66%;
-    opacity: 0.18;
+    opacity: .25;
 }
 @keyframes moonlight-smoke-drift {
-    0% { transform: translate(-53%, -31%) rotate(-14deg) scale(.78); opacity: .13; }
-    53% { transform: translate(-46%, -47%) rotate(9deg) scale(1.02); opacity: .34; }
-    100% { transform: translate(-55%, -64%) rotate(-5deg) scale(1.16); opacity: .12; }
+    0% { transform: translate(-53%, -31%) rotate(-14deg) scale(.78); opacity: .25; }
+    53% { transform: translate(-46%, -47%) rotate(9deg) scale(1.02); opacity: .65; }
+    100% { transform: translate(-55%, -64%) rotate(-5deg) scale(1.16); opacity: .22; }
 }
 @media (max-width: 600px) {
     .moonlight-saver-logo { width: 80vw; }
