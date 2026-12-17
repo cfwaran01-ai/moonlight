@@ -20,3 +20,5 @@ Select Print on one ticket and choose the printer and paper in the browser. Disa
 
 ## Verification
 Run tests/staging_kitchen.py through Odoo shell only on the idle training database after provisioning. Do not use a production register. The test rolls back its sample order and session. The role script does not regenerate forgotten passwords. The initial access file is created in the web container under /tmp and must be copied privately with mode 0600. Keep it out of git.
+
+For the existing development instance the original administrator's newly assigned POS PIN is in private_data/original-pos.txt. Existing test credentials are unchanged. Never share these files with staff. Provide each tester only their own access.

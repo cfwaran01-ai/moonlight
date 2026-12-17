@@ -40,3 +40,6 @@ Installed kitchen module and provisioned isolated training identities with a POS
 
 ## Kitchen verification
 The Odoo shell integration test passed for sent orders, revisions, stale actions, service and cancellation. No test orders or sessions remained. Odoo registered the kitchen menu and all three assets. The client mock checks polling, status calls and browser print invocation. Physical print output and live UI remain unverified. Added missing-PIN protection for the original staging administrator.
+
+## 2026-12-17 staging verification
+Applied missing PIN protection on moonlight_dev. Rechecked the access matrix in a fresh shell. Both access files have mode 0600 and no private files are tracked. Repeated the ticket integration test after the change and confirmed zero residual orders and sessions. Browser dialog and physical paper output still require device testing.
