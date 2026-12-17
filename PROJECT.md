@@ -42,3 +42,6 @@
 
 ## Full historical restore
 Extend the scope to historical records, accounting, user memberships, logo and print layouts. Use a separate isolated restore with a private Odoo backup and authorized compatible addons. Keep outbound mail, payment integrations and scheduled jobs off. Verify accounts and access, record counts, linked documents, inventory valuation, journal balances, tax totals and outstanding reconciliations before any cutover. Never publish backup contents or transfer active authentication secrets into the training system.
+
+
+When a server backup is unavailable, preserve authorized read-only list exports privately with source database IDs and integrity checks. Treat the result as a review snapshot. Keep operational posting and any eventual cutover separate.

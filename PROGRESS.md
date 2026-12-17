@@ -46,3 +46,7 @@ Applied missing PIN protection on moonlight_dev. Rechecked the access matrix in 
 
 ## Full migration preparation
 Company logo, A4 layout reference, font and colors committed and verified in training. Captured source receipt fields and internal user mappings privately. Receipt updates deferred due to active training register. No user provisioning from source or historical restore yet. Backup archive preflight added. 22 local tests passed. Awaiting private ZIP with database, filestore and compatible vendor modules. Inspect module parity before restoring into a separate environment.
+
+
+## Private history snapshot, 2026-12-17
+Read-only POS, financial, purchasing, contact and stock CSV exports packaged privately with earlier source exports and an offline SQLite copy. Verified archive checksums, database integrity and row counts. Run python tools/check_history.py /private/path/history with English CSV exports and keep output private. Three focused tests passed. Journal entries balance and payment sums match exported Paid values. Review order total differences before importing. An open register requires a fresh comparison at cutover. Historical posting, reconciliation reconstruction, attachment coverage and source account activation remain pending. No server backup available.
