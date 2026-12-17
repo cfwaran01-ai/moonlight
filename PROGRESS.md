@@ -53,3 +53,6 @@ Read-only POS, financial, purchasing, contact and stock CSV exports packaged pri
 
 ## Training history import, 2026-12-17
 Created a pre-import training database dump. Installed moonlight_history and loaded the verified history CSV subset and order review rows in the isolated training database. The loader checked per-dataset counts before commit. Independently checked PostgreSQL totals, Odoo administrator search and view loading, restricted access and local login HTTP 200. External browser navigation remains untested. History is searchable and separate from operational tables. No source accounts activated or historical transactions posted.
+
+## Training POS roster replacement
+Imported a private reviewed employee roster. The training administrator employee retained the original user link and PIN; the remaining employees received basic POS access with separate test PINs and no new backend accounts. Archived dummy POS employees without deleting their records. Dry run passed and database backup completed before commit. Independent ORM verification confirmed the new roster, no active dummy employees, unchanged empty opening-control session and unchanged history row count. Actual browser PIN entry was not tested. No employee details or credentials committed.
