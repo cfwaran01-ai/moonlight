@@ -43,3 +43,6 @@ The Odoo shell integration test passed for sent orders, revisions, stale actions
 
 ## 2026-12-17 staging verification
 Applied missing PIN protection on moonlight_dev. Rechecked the access matrix in a fresh shell. Both access files have mode 0600 and no private files are tracked. Repeated the ticket integration test after the change and confirmed zero residual orders and sessions. Browser dialog and physical paper output still require device testing.
+
+## Full migration preparation
+Company logo, A4 layout reference, font and colors committed and verified in training. Captured source receipt fields and internal user mappings privately. Receipt updates deferred due to active training register. No user provisioning from source or historical restore yet. Backup archive preflight added. 22 local tests passed. Awaiting private ZIP with database, filestore and compatible vendor modules. Inspect module parity before restoring into a separate environment.

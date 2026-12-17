@@ -39,3 +39,6 @@
 - QR catalog and optional table orders, management dashboard, recipe consumption where needed and kitchen status display.
 - Verify administrator, manager, cashier, waiter, kitchen and accountant privileges separately.
 - Keep Sahal API disabled pending official documentation and explicit authorization.
+
+## Full historical restore
+Extend the scope to historical records, accounting, user memberships, logo and print layouts. Use a separate isolated restore with a private Odoo backup and authorized compatible addons. Keep outbound mail, payment integrations and scheduled jobs off. Verify accounts and access, record counts, linked documents, inventory valuation, journal balances, tax totals and outstanding reconciliations before any cutover. Never publish backup contents or transfer active authentication secrets into the training system.
