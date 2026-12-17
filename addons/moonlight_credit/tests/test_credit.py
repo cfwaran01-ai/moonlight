@@ -2,7 +2,7 @@ import copy
 import secrets
 
 from odoo import Command
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import AccessError, ValidationError
 from odoo.tests import tagged
 from odoo.tests.common import new_test_user
 from odoo.addons.point_of_sale.tests.common import TestPoSCommon
@@ -74,6 +74,33 @@ class TestMoonlightCredit(TestPoSCommon):
             }).action_create_payments()
             self.assertEqual(invoice.amount_residual, expected)
             self.assertEqual(orders.moonlight_credit_summary(self.pos_session.id, self.customer.id)["balance"], expected)
+        history = orders.moonlight_credit_summary(self.pos_session.id, self.customer.id)["invoices"]
+        self.assertEqual(len(history[0]["payments"]), 2)
+        with self.assertRaises(AccessError), self.cr.savepoint():
+            order.payment_ids.with_user(self.cashier).write({"amount": 1})
+        self.pos_session.post_closing_cash_details(0)
+        self.pos_session.close_session_from_ui()
+        self.assertEqual(self.pos_session.state, "closed")
+        self.assertEqual(order.account_move, invoice)
+        self.assertEqual(invoice.amount_residual, 0)
+        self.assertEqual(self.env["moonlight.credit.approval"].search_count([("order_id", "=", order.id)]), 1)
+
+    def test_altered_total_rejected(self):
+        payload = self._payload()
+        uuid = payload["uuid"]
+        payload["amount_total"] += 1
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            self.env["pos.order"].with_user(self.cashier).moonlight_credit_checkout(payload, self.pin)
+        self.assertFalse(self.env["pos.order"].search([("uuid", "=", uuid)]))
+
+    def test_approval_rate_limit(self):
+        payload = self._payload()
+        orders = self.env["pos.order"].with_user(self.cashier)
+        bad_pin = str(int(self.pin) + 1)
+        for _attempt in range(5):
+            self.assertIn("error", orders.moonlight_credit_checkout(copy.deepcopy(payload), bad_pin))
+        self.assertIn("error", orders.moonlight_credit_checkout(copy.deepcopy(payload), self.pin))
+        self.assertFalse(self.env["pos.order"].search([("uuid", "=", payload["uuid"])]))
 
     def test_no_pin_enrollment_by_cashier(self):
         with self.assertRaises(AccessError), self.cr.savepoint():
