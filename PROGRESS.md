@@ -50,3 +50,6 @@ Company logo, A4 layout reference, font and colors committed and verified in tra
 
 ## Private history snapshot, 2026-12-17
 Read-only POS, financial, purchasing, contact and stock CSV exports packaged privately with earlier source exports and an offline SQLite copy. Verified archive checksums, database integrity and row counts. Run python tools/check_history.py /private/path/history with English CSV exports and keep output private. Three focused tests passed. Journal entries balance and payment sums match exported Paid values. Review order total differences before importing. An open register requires a fresh comparison at cutover. Historical posting, reconciliation reconstruction, attachment coverage and source account activation remain pending. No server backup available.
+
+## Training history import, 2026-12-17
+Created a pre-import training database dump. Installed moonlight_history and loaded the verified history CSV subset and order review rows in the isolated training database. The loader checked per-dataset counts before commit. Independently checked PostgreSQL totals, Odoo administrator search and view loading, restricted access and local login HTTP 200. External browser navigation remains untested. History is searchable and separate from operational tables. No source accounts activated or historical transactions posted.
