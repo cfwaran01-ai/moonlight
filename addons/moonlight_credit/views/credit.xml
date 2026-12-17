@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="credit_approval_company_rule" model="ir.rule">
+        <field name="name">Credit approvals in allowed companies</field>
+        <field name="model_id" ref="model_moonlight_credit_approval"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="credit_pin_form" model="ir.ui.view">
+        <field name="name">moonlight.credit.pin.wizard.form</field>
+        <field name="model">moonlight.credit.pin.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Administrator credit approval PIN">
+                <group>
+                    <div class="text-muted" colspan="2">Set your own separate 6–12 digit approval PIN. Do not use an employee login PIN.</div>
+                    <field name="pin" password="True"/>
+                    <field name="confirm_pin" password="True"/>
+                </group>
+                <footer>
+                    <button name="action_set_pin" type="object" string="Set PIN" class="btn-primary"/>
+                    <button string="Cancel" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="credit_pin_action" model="ir.actions.act_window">
+        <field name="name">Set my credit approval PIN</field>
+        <field name="res_model">moonlight.credit.pin.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+    <record id="credit_approval_list" model="ir.ui.view">
+        <field name="name">moonlight.credit.approval.list</field>
+        <field name="model">moonlight.credit.approval</field>
+        <field name="arch" type="xml">
+            <list create="false" edit="false" delete="false">
+                <field name="create_date"/>
+                <field name="administrator_id"/>
+                <field name="operator_id"/>
+                <field name="employee_id"/>
+                <field name="partner_id"/>
+                <field name="order_id"/>
+                <field name="invoice_id"/>
+                <field name="amount"/>
+                <field name="currency_id" column_invisible="True"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+            </list>
+        </field>
+    </record>
+    <record id="credit_approvals_action" model="ir.actions.act_window">
+        <field name="name">Credit approvals</field>
+        <field name="res_model">moonlight.credit.approval</field>
+        <field name="view_mode">list</field>
+    </record>
+    <record id="pos_config_credit_form" model="ir.ui.view">
+        <field name="name">pos.config.moonlight.credit.form</field>
+        <field name="model">pos.config</field>
+        <field name="inherit_id" ref="point_of_sale.pos_config_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='configuration']" position="inside">
+                <group string="Moonlight Customer Credit" groups="base.group_system">
+                    <field name="moonlight_credit_enabled"/>
+                    <field name="moonlight_credit_method_id"/>
+                    <button name="action_enable_moonlight_credit" type="object" string="Enable Customer Credit / Invoice" class="btn-primary" invisible="moonlight_credit_enabled or has_active_session"/>
+                    <button name="%(credit_pin_action)d" type="action" string="Set my credit approval PIN" class="btn-secondary"/>
+                    <button name="%(credit_approvals_action)d" type="action" string="Credit approval history" class="btn-secondary"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+</odoo>

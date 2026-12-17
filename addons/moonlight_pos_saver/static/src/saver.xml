@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="moonlight_pos_saver.Saver" t-inherit="point_of_sale.SaverScreen" t-inherit-mode="extension">
+        <xpath expr="//div[hasclass('login-overlay')]" position="attributes">
+            <attribute name="class" add="moonlight-saver" separator=" "/>
+        </xpath>
+        <xpath expr="//div[hasclass('pos-logo')]" position="replace">
+            <div class="moonlight-saver-brand">
+                <div class="moonlight-smoke moonlight-smoke-one" aria-hidden="true"/>
+                <div class="moonlight-smoke moonlight-smoke-two" aria-hidden="true"/>
+                <div class="moonlight-smoke moonlight-smoke-three" aria-hidden="true"/>
+                <img class="moonlight-saver-logo" t-att-src="moonlightSaverLogo" alt="Moonlight Café"/>
+            </div>
+        </xpath>
+    </t>
+</templates>

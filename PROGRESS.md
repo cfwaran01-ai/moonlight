@@ -56,3 +56,9 @@ Created a pre-import training database dump. Installed moonlight_history and loa
 
 ## Training POS roster replacement
 Imported a private reviewed employee roster. The training administrator employee retained the original user link and PIN; the remaining employees received basic POS access with separate test PINs and no new backend accounts. Archived dummy POS employees without deleting their records. Dry run passed and database backup completed before commit. Independent ORM verification confirmed the new roster, no active dummy employees, unchanged empty opening-control session and unchanged history row count. Actual browser PIN entry was not tested. No employee details or credentials committed.
+
+
+## 2026-12-17 • Dedicated POS credit and screensaver branch
+- Private staging database dump and filestore archive made in Codespaces. Archive contents and SHA-256 checks verified; a restore test is not yet performed. The POS had an open session, so no register settings or staging data were modified.
+- Added optional `moonlight_credit` (native unpaid invoices, separate administrator PIN, online-only approval RPC, retry/audit, native later collections) and `moonlight_pos_saver` (native overlay branding and CSS motion). See [setup and acceptance tests](docs/pos-credit.md).
+- 27 local unit tests passed, including the existing regression suite and new manifest/XML checks. Python bytecode, JavaScript syntax and shell syntax passed. Added disposable Odoo integration suite; CI, actual browser rendering and device workflow verification pending. Main remains untouched. Do not activate until the separate test passes.

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="moonlight_credit.CreditApprovalDialog">
+        <Dialog title.translate="Administrator approval" size="'md'">
+            <div class="d-flex justify-content-between gap-3 mb-2">
+                <strong t-esc="props.customer"/>
+                <strong t-esc="props.amount"/>
+            </div>
+            <div class="p-3 bg-light rounded mb-3">
+                <span>Outstanding balance (company currency)</span>
+                <div class="fs-4 fw-bold"><t t-esc="props.summary.currency"/> <t t-esc="props.summary.balance"/></div>
+            </div>
+            <details class="mb-3">
+                <summary>Recent invoices and payments</summary>
+                <div class="overflow-auto" style="max-height: 12rem">
+                    <p t-if="!props.summary.invoices.length" class="text-muted mt-2">No posted invoices.</p>
+                    <div t-foreach="props.summary.invoices" t-as="invoice" t-key="invoice.name" class="border-bottom py-2">
+                        <div class="d-flex justify-content-between"><strong t-esc="invoice.name"/><span t-esc="invoice.date"/></div>
+                        <div><t t-esc="invoice.currency"/> <t t-esc="invoice.total"/> · Due <t t-esc="invoice.residual"/></div>
+                        <div t-foreach="invoice.payments" t-as="payment" t-key="payment_index" class="small text-muted">
+                            <t t-esc="payment.date"/> · <t t-esc="invoice.currency"/> <t t-esc="payment.amount"/> <t t-esc="payment.label"/>
+                        </div>
+                    </div>
+                </div>
+            </details>
+            <label for="moonlight-credit-pin" class="form-label fw-bold">Administrator approval PIN</label>
+            <input id="moonlight-credit-pin" class="form-control form-control-lg" type="password"
+                   inputmode="numeric" autocomplete="off" maxlength="12" t-model="state.pin"/>
+            <p class="small text-muted mt-2 mb-0">This creates an unpaid customer invoice, not a cash receipt.</p>
+            <t t-set-slot="footer">
+                <button class="btn btn-primary" t-on-click="confirm" t-att-disabled="state.pin.length &lt; 6">Approve credit</button>
+                <button class="btn btn-secondary" t-on-click="props.close">Cancel</button>
+            </t>
+        </Dialog>
+    </t>
+</templates>
