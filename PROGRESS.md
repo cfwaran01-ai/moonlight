@@ -90,3 +90,9 @@ Use an inline SVG alpha filter on the original artwork in the preview and idle o
 
 ### Verified kitchen printing checkpoint
 [GitHub Actions 50337875180](https://github.com/cfwaran01-ai/moonlight/actions/runs/50337875180) passed on 640ea7d. The isolated Odoo 19 kitchen test and all six credit tests passed. Playwright drove Chrome against the actual Odoo restaurant POS, selected Table 1, added two products, checked both pages and server acknowledgement, repeated the action without a new print, then increased food and drink separately and verified one additional unit on only the correct page. The browser fixture simulated print failure and retry, checked notes and the REPRINT label. Chrome captured the print documents in memory. No physical printer, staging upgrade, or production access was involved.
+
+### Register 4 Kitchen Print visibility — 2026-12-18
+
+- Added Kitchen Print before Customer Note in Actions alongside the existing desktop toolbar shortcut. The first Chrome assertion timed out despite both labels being rendered. Added an accessible label and targeted the menu button directly. [Run 50340782003](https://github.com/cfwaran01-ai/moonlight/actions/runs/50340782003) passed on e363e8c, including the visible and enabled menu check, browser print workflow, kitchen integration and six credit tests.
+- Verified a new private preview database dump catalog and filestore archive listing. Upgraded only the port 8070 preview from 2657231 to e363e8c. Enabled 80 mm browser printing on register 4 for Breakfast and Dinner (Kitchen), Cold Drinks and Hot Drinks (Barista). Verified the open session, saved routes, POS asset entries and Odoo login redirect. Wait for sync before hard refresh.
+- FLAVOURS remains unassigned pending routing guidance. An order containing an unmapped item requires review. Authenticated staging UI and physical printing remain unverified. Production unchanged.
