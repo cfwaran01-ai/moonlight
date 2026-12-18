@@ -35,6 +35,8 @@ with sync_playwright() as p:
         dialog.accept()
     page.on('dialog', answer)
     page.on('pageerror',lambda e: print('Browser error:', str(e)[:300]))
+    page.on('console', lambda m: print('Console:', m.text[:380]) if m.type == 'error' else None)
+    page.on('response', lambda r: print('HTTP', r.status, r.url.split('?')[0]) if r.status >= 400 else None)
     # Capture the browser's print document instead of sending paper.
     page.add_init_script("""if (window === window.top) {
         window.printed = [];

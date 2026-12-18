@@ -11,6 +11,6 @@ if [ "${GITHUB_ACTIONS:-}" = true ]; then
     export PRINT_TEST_SECRET=$(openssl rand -hex 24)
     docker compose run -d --name moonlight-print-browser -p 127.0.0.1:18070:8069 web odoo -d moonlight_print_ci '--db-filter=^moonlight_print_ci$' --no-database-list --max-cron-threads=0
     curl --retry 6 --retry-all-errors --fail -sSL http://127.0.0.1:18070/web/login >/dev/null
-    python tests/print_browser.py
+    python tests/print_browser.py || { docker logs moonlight-print-browser 2>&1 | grep -E "ERROR|ValueError|Traceback|WARNING.*assets" | tail -20; exit 1; }
 fi
 exit "$rc"
