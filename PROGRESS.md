@@ -77,3 +77,7 @@ Imported a private reviewed employee roster. The training administrator employee
 
 ## December 18 • Preview artwork
 Updated the idle overlay with the supplied logo and smoke photo. Added static/src/preview.html for standalone visual review. Local checks passed (27 Python, 5 client mock scenarios and JS syntax). The separate preview register had credit enabled on December 17. Authenticated POS testing and administrator approval PIN enrollment remain pending.
+
+
+### December 18 • Transparent screensaver logo
+Use an inline SVG alpha filter on the original artwork in the preview and idle overlay. 28 Python tests including alpha mapping and 5 checkout mock scenarios passed. No database or filestore changes. Docker unavailable locally. Live rendering, PIN enrollment, checkout and the interactive release checks above remain open.

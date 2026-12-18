@@ -26,9 +26,8 @@
     width: min(70vw, 68vh, 510px);
     clip-path: polygon(0 0,100% 0,100% 81%,84% 81%,84% 100%,0 100%);
     object-fit: contain;
-    /* Source company logo is dark lettering on white. */
-    filter: grayscale(1) invert(1) contrast(1.5);
-    mix-blend-mode: screen;
+    /* Convert dark ink to opaque white and the light JPEG matte to zero alpha. */
+    filter: url("#moonlight-white-ink");
     user-select: none;
 }
 .moonlight-smoke {
@@ -70,3 +69,4 @@
 @media (prefers-reduced-motion: reduce) {
     .moonlight-smoke { animation: none; opacity: .20; }
 }
+
