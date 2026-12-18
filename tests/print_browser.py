@@ -1,0 +1,79 @@
+"""Run only against the disposable CI Odoo instance on loopback."""
+import os
+import shutil
+import subprocess
+from playwright.sync_api import sync_playwright
+
+base = "http://127.0.0.1:18070"
+assert os.environ["GITHUB_ACTIONS"] == "true"
+fixture = """
+import os
+from odoo import Command
+assert env.cr.dbname == 'moonlight_print_ci'
+admin = env.ref('base.user_admin')
+admin.write({'password':os.environ['PRINT_TEST_SECRET']})
+cats = env['pos.category'].create([dict(name=n) for n in ('Food CI','Drinks CI')])
+for cat, name in zip(cats, ('Rice CI','Tea CI')):
+    env['product.product'].create(dict(name=name, available_in_pos=True, list_price=8,
+        pos_categ_ids=[Command.set(cat.ids)]))
+cfg = env['pos.config'].create(dict(name='Ticket CI', ml_paper='80', module_pos_hr=False,
+    ml_food=[Command.set(cats[:1].ids)], ml_drinks=[Command.set(cats[1:].ids)]))
+session = env['pos.session'].with_user(admin).create(dict(config_id=cfg.id))
+session.set_opening_control(0, None)
+env.cr.commit()
+print('REGISTER',cfg.id)
+"""
+result = subprocess.check_output(['docker','exec','-i','-e','PRINT_TEST_SECRET','moonlight-print-browser',
+    '/entrypoint.sh','odoo','shell','-d','moonlight_print_ci','--no-http'],input=fixture,text=True)
+register = int(result.split('REGISTER ')[-1].split()[0])
+with sync_playwright() as p:
+    browser = p.chromium.launch(executable_path=shutil.which('google-chrome'), args=['--no-sandbox'])
+    page = browser.new_page(viewport={'width':1440,'height':940})
+    alerts = []
+    def answer(dialog):
+        alerts.append(dialog.message)
+        dialog.accept()
+    page.on('dialog', answer)
+    page.on('pageerror',lambda e: print('Browser error:', str(e)[:300]))
+    # Capture the browser's print document instead of sending paper.
+    page.add_init_script("""if (window === window.top) {
+        window.printed = [];
+        const append = Element.prototype.append;
+        Element.prototype.append = function(...nodes) {
+            const result = append.apply(this, nodes);
+            for(const el of nodes) if(el.tagName === 'IFRAME' && el.style.left === '-200vw') {
+                el.contentWindow.print = () => window.printed.push(
+                    [...el.contentDocument.querySelectorAll('article')].map(a=>a.textContent));
+            }
+            return result;
+        };
+    }""")
+    auth = page.request.post(base+'/web/session/authenticate', data={
+        'jsonrpc':'2.0','method':'call','id':1,
+        'params':{'db':'moonlight_print_ci','login':'admin','password':os.environ['PRINT_TEST_SECRET']}})
+    assert auth.json().get('result',{}).get('uid')
+    page.goto(f'{base}/pos/ui/{register}?from_backend=True')
+    try:
+        def add(name):
+            page.locator('.product').filter(has_text=name).first.click(timeout=45000)
+        def send():
+            page.get_by_role('button',name='Kitchen Print',exact=True).first.click()
+        add('Rice CI')
+        add('Tea CI')
+        send()
+        page.wait_for_function('window.printed.length === 1', timeout=15000)
+        pages = page.evaluate('window.printed[0]')
+        assert len(pages)==2 and any('KITCHEN' in x and 'Rice CI' in x for x in pages)
+        assert any('BARISTA' in x and 'Tea CI' in x for x in pages)
+        page.wait_for_load_state('networkidle')
+        send()
+        page.wait_for_function('window.printed.length === 1')
+        page.wait_for_timeout(1500)
+        assert 'No new items to print.' in alerts, alerts
+        assert page.evaluate('window.printed.length') == 1
+        print('POS_BROWSER_PASS')
+    except Exception:
+        print('Fixture browser:', page.locator('body').inner_text()[:650], alerts[:4])
+        raise
+    finally:
+        browser.close()
