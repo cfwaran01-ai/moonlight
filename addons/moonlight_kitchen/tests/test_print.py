@@ -49,7 +49,9 @@ class TestPrinting(TestPoSCommon):
         batch = api.browse(more['id'])
         with self.assertRaises(AccessError):
             batch.action_admin_print('copy')
-        admin = batch.with_user(self.env.ref('base.user_admin')).with_company(self.company)
+        approver = new_test_user(self.env, login='print_admin', groups='base.group_system,point_of_sale.group_pos_manager',
+                                 company_id=self.company.id, company_ids=[Command.set(self.company.ids)])
+        admin = batch.with_user(approver)
         copy = admin.action_admin_print('copy')
         self.assertTrue(copy['payload']['reprint'])
         self.assertTrue(admin.finish(copy['id'], copy['token'], True))
