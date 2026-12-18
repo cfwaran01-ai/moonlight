@@ -65,6 +65,12 @@ with sync_playwright() as p:
         def send():
             page.get_by_role('button',name='Kitchen Print',exact=True).first.click()
         page.locator('.floor-table').first.click(timeout=45000)
+        page.locator('.more-btn:visible').first.click()
+        menu = page.locator('.control-buttons-modal:visible')
+        menu.get_by_role('button', name='Kitchen Print', exact=True).wait_for(timeout=10000)
+        print('ACTIONS_KITCHEN_PRINT_VISIBLE')
+        page.keyboard.press('Escape')
+        menu.wait_for(state='hidden', timeout=5000)
         add('Rice CI')
         add('Tea CI')
         print_batch()
