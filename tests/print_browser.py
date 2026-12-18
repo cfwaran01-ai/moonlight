@@ -16,7 +16,7 @@ cats = env['pos.category'].create([dict(name=n) for n in ('Food CI','Drinks CI')
 for cat, name in zip(cats, ('Rice CI','Tea CI')):
     env['product.product'].create(dict(name=name, available_in_pos=True, list_price=8,
         pos_categ_ids=[Command.set(cat.ids)]))
-cfg = env['pos.config'].create(dict(name='Ticket CI', ml_paper='80', module_pos_hr=False,
+cfg = env['pos.config'].create(dict(name='Ticket CI', ml_paper='80', module_pos_hr=False, module_pos_restaurant=True,
     ml_food=[Command.set(cats[:1].ids)], ml_drinks=[Command.set(cats[1:].ids)]))
 session = env['pos.session'].with_user(admin).create(dict(config_id=cfg.id))
 session.set_opening_control(0, None)
@@ -60,11 +60,13 @@ with sync_playwright() as p:
             page.locator('.product').filter(has_text=name).first.click(timeout=45000)
         def send():
             page.get_by_role('button',name='Kitchen Print',exact=True).first.click()
+        page.locator('.floor-table').first.click(timeout=45000)
         add('Rice CI')
         add('Tea CI')
         send()
         page.wait_for_function('window.printed.length === 1', timeout=15000)
         pages = page.evaluate('window.printed[0]')
+        assert all('Table 1' in ticket and 'Waiter ' in ticket for ticket in pages), pages
         assert len(pages)==2 and any('KITCHEN' in x and 'Rice CI' in x for x in pages)
         assert any('BARISTA' in x and 'Tea CI' in x for x in pages)
         page.wait_for_load_state('networkidle')
@@ -73,6 +75,13 @@ with sync_playwright() as p:
         page.wait_for_timeout(1500)
         assert 'No new items to print.' in alerts, alerts
         assert page.evaluate('window.printed.length') == 1
+        for product, section, count in [('Rice CI','KITCHEN',2), ('Tea CI','BARISTA',3)]:
+            add(product)
+            send()
+            page.wait_for_function('n => window.printed.length === n', arg=count, timeout=15000)
+            delta = page.evaluate('window.printed.at(-1)')
+            assert len(delta)==1 and section in delta[0] and '1 × ' + product in delta[0], delta
+            page.wait_for_load_state('networkidle')
         print('POS_BROWSER_PASS')
     except Exception:
         print('Fixture browser:', page.locator('body').inner_text()[:650], alerts[:4])

@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 node tests/kitchen_client.mjs
+node tests/kitchen_print_client.mjs
 if [ "${GITHUB_ACTIONS:-}" = true ]; then
     google-chrome --headless --no-sandbox --allow-file-access-from-files --dump-dom "file://$PWD/tests/kitchen_browser.html" | grep -q '<body>KITCHEN_BROWSER_PASS'
 fi
