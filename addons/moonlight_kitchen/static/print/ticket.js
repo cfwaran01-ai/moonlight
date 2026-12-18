@@ -4,9 +4,17 @@ export async function dispatch(job, finish, browser = window) {
         browser.alert("No new items to print.");
         return;
     }
-    const confirm = () => browser.confirm(
-        "Ticket #" + job.id + " — did ALL sections print? Check the paper first. OK confirms delivery. Cancel marks the batch failed for retry."
-    );
+    const confirm = () => {
+        if (browser.confirm(
+            "Ticket #" + job.id + " — did ALL sections print? Check the paper first. Cancel to report a missing ticket."
+        )) return true;
+        if (Object.keys(job.payload.pages).length === 2) {
+            for (const section of Object.keys(job.payload.pages)) {
+                if (browser.confirm("Did ONLY " + section + " print?")) return section;
+            }
+        }
+        return false;
+    };
     let ok = false;
     if (job.recover) {
         ok = confirm();
@@ -52,5 +60,6 @@ export async function dispatch(job, finish, browser = window) {
         }
     }
     if (!await finish(job.id, job.token, ok)) throw new Error("Check Kitchen Print History.");
+    if (typeof ok === "string") browser.alert("Only " + ok + " confirmed. Retry the missing section.");
     if (!ok) browser.alert("Batch marked failed. Retry only after checking for partial output.");
 }

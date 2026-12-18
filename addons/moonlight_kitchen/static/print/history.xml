@@ -6,7 +6,7 @@
         <button class="btn btn-secondary" t-if="state.offset" t-on-click="() => this.load(state.offset - 50)">Newer</button>
         <button class="btn btn-secondary" t-if="state.rows.length === 50" t-on-click="() => this.load(state.offset + 50)">Older</button>
         <section class="card p-3 my-2" t-foreach="state.rows" t-as="r" t-key="r.id">
-            <strong>#<t t-esc="r.id"/> · <t t-esc="r.ref"/> · <t t-esc="r.status"/> <t t-if="r.copy">REPRINT</t></strong>
+            <strong>#<t t-esc="r.id"/> · <t t-esc="r.ref"/> · <t t-esc="r.status"/> <t t-if="r.delivered"> · Printed <t t-esc="r.delivered"/></t> <t t-if="r.copy">REPRINT</t></strong>
             <span><t t-esc="r.date"/> UTC · <t t-esc="r.operator"/> · Table <t t-esc="r.payload.table"/></span>
             <span t-if="r.approved">Approved by <t t-esc="r.approved"/></span>
             <div t-foreach="Object.keys(r.payload.pages)" t-as="section" t-key="section">
@@ -17,8 +17,8 @@
             </div>
             <div>
                 <button class="btn btn-primary" t-if="r.status === 'pending'" t-on-click="() => this.run(r, 'recover')">Resolve uncertain print</button>
-                <t t-if="r.status === 'printed' and !r.copy">
-                    <button class="btn btn-secondary" t-on-click="() => this.run(r, 'copy')">Reprint</button>
+                <t t-if="(r.status === 'printed' || r.status === 'partial') and !r.copy">
+                    <button t-if="r.status === 'printed'" class="btn btn-secondary" t-on-click="() => this.run(r, 'copy')">Reprint</button>
                     <button class="btn btn-secondary" t-on-click="() => this.run(r, 'cancel')">Approve and print current cancellations</button>
                 </t>
             </div>

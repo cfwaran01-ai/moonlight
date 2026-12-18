@@ -29,3 +29,10 @@ def changes(before, after):
                     'qty': round(row['qty'] - shared, 8), 'cancel': sign < 0,
                 })
     return pages
+
+
+def partial_baseline(before, after, delivered):
+    """A failed printer may have delivered only the first section."""
+    kept = {k: v for k, v in before.items() if v['section'] != delivered}
+    kept.update({k: v for k, v in after.items() if v['section'] == delivered})
+    return kept

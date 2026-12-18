@@ -1,6 +1,7 @@
 {
     "name": "Moonlight Kitchen",
     "version": "19.0.1.1.0",
+    "author": "Moonlight Café",
     "license": "LGPL-3",
     "depends": ["moonlight_base"],
     "data": ["kitchen.xml"],

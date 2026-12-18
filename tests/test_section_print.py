@@ -27,3 +27,10 @@ class Sections(TestCase):
         self.assertEqual(list(changes(first, more)), ['BARISTA'])
         self.assertEqual(changes(first, {'a': item('Dinner', 4)})['KITCHEN'][0]['qty'], 3)
         self.assertTrue(changes(first, {})['KITCHEN'][0]['cancel'])
+
+    def test_partial_delivery(self):
+        before = {'a': item('Dinner', 2), 'b': item('Hot')}
+        after = {'a': item('Dinner'), 'b': item('Hot', 2)}
+        partial = routing['partial_baseline'](before, after, 'KITCHEN')
+        self.assertEqual(list(changes(partial, after)), ['BARISTA'])
+        self.assertEqual(changes(partial, after)['BARISTA'][0]['qty'], 1)

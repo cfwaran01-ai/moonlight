@@ -1,9 +1,10 @@
+import hashlib
 import json
 import secrets
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
-from .routing import changes, tickets
+from .routing import changes, tickets, partial_baseline
 from .snapshot import notes
 
 
@@ -64,7 +65,7 @@ class Order(models.Model):
         if groups.get('REVIEW'):
             raise UserError('Assign exactly one section for: ' +
                             ', '.join(x['product'] for x in groups['REVIEW']))
-        return {x['id']: dict(x, section=section, product_id=products[x['id']])
+        return {section + ':' + x['id']: dict(x, section=section, product_id=products[x['id']])
                 for section, items in groups.items() for x in items}
 
     def _print_lock(self):
@@ -87,11 +88,14 @@ class Batch(models.Model):
     operator_id = fields.Many2one('res.users', required=True)
     approver_id = fields.Many2one('res.users')
     status = fields.Selection([('pending', 'Check output'), ('printed', 'Printed'),
-                               ('failed', 'Failed')], required=True)
+                               ('partial', 'Partially printed'), ('failed', 'Failed')], required=True)
     payload = fields.Json()
     baseline = fields.Json()
     token = fields.Char(groups='base.group_no_one')
     reprint = fields.Boolean()
+    delivered = fields.Char()
+    confirmed_by = fields.Many2one('res.users')
+    confirmed_at = fields.Datetime()
 
     @api.model
     def _order_for_print(self, oid):
@@ -114,26 +118,26 @@ class Batch(models.Model):
             raise UserError('Order changed. Synchronize before printing.')
         return self._prepare(order, 'normal')
 
-    def action_admin_print(self, mode):
+    def action_admin_print(self, mode, approval=None):
         self.ensure_one()
         if not self.env.user.has_group('base.group_system') or mode not in ('cancel', 'copy', 'recover'):
             raise AccessError('Administrator approval required.')
         if self.sudo().company_id != self.env.company:
             raise AccessError("Wrong company.")
         order = self._order_for_print(self.sudo().order_id.id)
-        return self.sudo()._prepare(order, mode)
+        return self.sudo()._prepare(order, mode, approval)
 
-    def _prepare(self, order, mode):
+    def _prepare(self, order, mode, approval=None):
         history = self.sudo().search([('order_id', '=', order.id)], limit=1)
         if history and history.status == 'pending':
             if mode != 'recover' or history.id != self.id:
                 raise UserError('Check the previous print in Kitchen Print History before retrying.')
-            return dict(recover=True, id=history.id, token=history.token)
+            return dict(recover=True, id=history.id, token=history.token, payload=history.payload)
         if mode == 'recover':
             raise UserError('Already resolved.')
-        last = self.sudo().search([('order_id', '=', order.id), ('status', '=', 'printed'),
+        last = self.sudo().search([('order_id', '=', order.id), ('status', 'in', ['printed', 'partial']),
                                    ('reprint', '=', False)], limit=1)
-        before = last.baseline or {} if last else {}
+        before = (last.baseline or {}) if last else {}
         copy = mode == 'copy'
         if copy:
             if self.status != 'printed' or self.reprint:
@@ -156,6 +160,12 @@ class Batch(models.Model):
                            waiter=order.employee_id.name or order.user_id.name,
                            note=notes(raw.get('internal_note'), raw.get('general_customer_note')),
                            paper=order.config_id.ml_paper, reprint=False)
+        if mode == 'cancel':
+            digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+            if not approval:
+                return dict(review=digest, payload=payload)
+            if digest != approval:
+                raise UserError('The cancellation changed. Review it again.')
         token = secrets.token_hex(24)
         batch = self.sudo().create(dict(order_id=order.id, company_id=order.company_id.id,
             reference=payload['order'], operator_id=self.env.uid, status='pending',
@@ -165,7 +175,7 @@ class Batch(models.Model):
 
     @api.model
     def finish(self, bid, token, ok):
-        if type(bid) is not int or type(ok) is not bool or not isinstance(token, str):
+        if type(bid) is not int or type(ok) is not bool and ok not in ('KITCHEN', 'BARISTA') or not isinstance(token, str):
             raise AccessError('Invalid acknowledgement.')
         batch = self.sudo().browse(bid).exists()
         if not batch or batch.company_id != self.env.company or not secrets.compare_digest(batch.token, token):
@@ -174,16 +184,27 @@ class Batch(models.Model):
             raise AccessError('Only the operator or administrator can confirm.')
         self._order_for_print(batch.order_id.id)
         target = 'printed' if ok else 'failed'
+        partial = isinstance(ok, str)
+        if partial:
+            if set(batch.payload['pages']) != {'KITCHEN', 'BARISTA'}:
+                raise UserError('Invalid section.')
+            target = 'partial'
         if batch.status == 'pending':
-            batch.status = target
-        return batch.status == target
+            vals = dict(status=target, confirmed_by=self.env.uid, confirmed_at=fields.Datetime.now())
+            if partial:
+                prev = self.sudo().search([('order_id', '=', batch.order_id.id),
+                    ('status', 'in', ['printed', 'partial']), ('reprint', '=', False)], limit=1)
+                vals.update(delivered=ok, baseline=partial_baseline(
+                    (prev.baseline or {}) if prev else {}, batch.baseline or {}, ok))
+            batch.write(vals)
+        return batch.status == target and (not partial or batch.delivered == ok)
 
     @api.model
     def history(self, offset=0):
         if not self.env.user.has_group('base.group_system') or type(offset) is not int or offset < 0:
             raise AccessError('Administrator access required.')
         rows = self.sudo().search([('company_id', '=', self.env.company.id)], offset=offset, limit=50)
-        return [dict(id=b.id, ref=b.reference, status=b.status, copy=b.reprint,
+        return [dict(id=b.id, ref=b.reference, status=b.status, delivered=b.delivered, copy=b.reprint,
                      operator=b.operator_id.name, approved=b.approver_id.name,
                      date=fields.Datetime.to_string(b.create_date), payload=b.payload)
                 for b in rows]

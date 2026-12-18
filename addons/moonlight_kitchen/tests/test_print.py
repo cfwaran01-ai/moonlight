@@ -40,7 +40,10 @@ class TestPrinting(TestPoSCommon):
         confirm(job, False)
         retry = claim()
         self.assertEqual(retry['payload'], job['payload'])
-        confirm(retry)
+        confirm(retry, 'KITCHEN')
+        missing = claim()
+        self.assertEqual(list(missing['payload']['pages']), ['BARISTA'])
+        confirm(missing)
         self.assertFalse(claim())
         rows['Tea']['quantity'] = 3
         more = claim()
@@ -58,7 +61,10 @@ class TestPrinting(TestPoSCommon):
         order.state = 'cancel'
         with self.assertRaises(AccessError):
             batch.action_admin_print('cancel')
-        cancel = admin.action_admin_print('cancel')
+        review = admin.action_admin_print('cancel')
+        with self.assertRaises(UserError):
+            admin.action_admin_print('cancel', 'stale')
+        cancel = admin.action_admin_print('cancel', review['review'])
         self.assertTrue(cancel['payload']['pages']['KITCHEN'][0]['cancel'])
         self.assertTrue(admin.finish(cancel['id'], cancel['token'], True))
         self.assertFalse(admin.action_admin_print('cancel'))

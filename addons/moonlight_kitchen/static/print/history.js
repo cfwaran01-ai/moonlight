@@ -21,7 +21,13 @@ class History extends Component {
         this.state.busy = true;
         try {
             const call = (method, args) => this.orm.call("moonlight.print.batch", method, args);
-            const job = await call("action_admin_print", [[row.id], mode]);
+            let job = await call("action_admin_print", [[row.id], mode]);
+            if (job?.review) {
+                const lines = Object.entries(job.payload.pages).flatMap(([section, items]) =>
+                    items.map(i => section + (i.cancel ? " CANCEL " : " ADD ") + i.qty + " × " + i.product));
+                if (!window.confirm("Approve changes for " + job.payload.order + "?\n" + lines.join("\n"))) return;
+                job = await call("action_admin_print", [[row.id], mode, job.review]);
+            }
             await dispatch(job, (...args) => call("finish", args));
         } finally {
             this.state.busy = false;
