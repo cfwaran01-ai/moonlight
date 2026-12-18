@@ -8,8 +8,6 @@ patch(SaverScreen.prototype, {
         this.pos = usePos();
     },
     get moonlightSaverLogo() {
-        return this.pos.data.network.offline
-            ? this.pos.config.receiptLogoUrl
-            : `/web/image/res.company/${this.pos.config.company_id.id}/logo?width=1024`;
+        return "/moonlight_pos_saver/static/src/brand.jpg";
     },
 });
