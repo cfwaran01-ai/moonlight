@@ -1,0 +1,39 @@
+<!DOCTYPE html><title>Kitchen browser test</title><body>
+<script type="module">
+import {dispatch} from "../addons/moonlight_kitchen/static/print/ticket.js";
+const test = (condition) => { if (!condition) throw Error("Ticket regression"); };
+const frames = [];
+let failed = false;
+const browser = {document, confirm:()=>true, alert:()=>{}};
+Window.prototype.print = () => {};
+const append = document.body.append.bind(document.body);
+document.body.append = frame => {
+    append(frame);
+    frame.contentWindow.print = () => {
+        if(failed) throw Error("Paper out");
+        const doc = frame.contentDocument;
+        frames.push([...doc.querySelectorAll("article")].map(a=>a.textContent));
+        test(doc.styleSheets[0].cssRules[2].cssText.includes("48mm"));
+    };
+};
+const results=[];
+const ack = async (id,key,ok) => {results.push(ok); return true;};
+const line = {product:"Tea <hot>", qty:2, note:"No milk", price:123.45};
+const job = {id:4,token:"fixture",payload:{table:9,order:"O-3",waiter:"Sam",paper:"58",
+    pages:{KITCHEN:[{...line,product:"Rice"}],BARISTA:[line]}}};
+try {
+    await dispatch(job,ack,browser);
+    test(frames[0].length===2 && frames[0][0].includes("KITCHEN") && frames[0][1].includes("BARISTA"));
+    test(frames[0][1].includes("2 × Tea <hot>") && frames[0][1].includes("No milk") && !frames[0].join("").includes("123.45"));
+    failed=true;
+    await dispatch(job,ack,browser);
+    failed=false;
+    await dispatch(job,ack,browser);
+    job.payload.reprint=true;
+    await dispatch(job,ack,browser);
+    await dispatch(false,ack,browser);
+    test(results.join()==="true,false,true,true" && frames.length===3 && frames[2][0].includes("REPRINT"));
+    test(!document.querySelector("iframe"));
+    document.body.textContent="KITCHEN_BROWSER_PASS";
+} catch(e) { document.body.textContent=String(e); }
+</script>

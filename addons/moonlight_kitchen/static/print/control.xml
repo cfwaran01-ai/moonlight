@@ -1,0 +1,8 @@
+<templates xml:space="preserve">
+    <t t-name="moonlight_kitchen.Control" t-inherit="point_of_sale.ControlButtons" t-inherit-mode="extension">
+        <xpath expr="//SelectPartnerButton" position="after">
+            <button t-if="pos.config.ml_paper and (!props.showRemainingButtons || pos.isSmallProductScreen)"
+                    class="btn btn-secondary btn-lg" t-on-click="kitchenPrint">Kitchen Print</button>
+        </xpath>
+    </t>
+</templates>

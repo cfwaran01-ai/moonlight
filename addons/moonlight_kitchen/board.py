@@ -35,7 +35,7 @@ class KitchenProgress(models.Model):
             changed = bool(state and state.revision != data['revision'])
             stage = state.stage if state and not changed else 'new'
             if stage != 'done':
-                out.append(dict(data, id=order.id, stage=stage, changed=changed,
+                out.append(dict(data, tracked=bool(order.config_id.ml_paper), id=order.id, stage=stage, changed=changed,
                                 table=order.table_id.table_number or 'Takeaway',
                                 ref=order.pos_reference or order.name))
         return out

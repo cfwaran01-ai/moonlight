@@ -1,0 +1,28 @@
+<templates xml:space="preserve">
+<t t-name="moonlight_kitchen.History">
+    <main class="p-4 overflow-auto h-100">
+        <h2>Kitchen Print History</h2>
+        <button class="btn btn-secondary" t-on-click="() => this.load(0)">Refresh</button>
+        <button class="btn btn-secondary" t-if="state.offset" t-on-click="() => this.load(state.offset - 50)">Newer</button>
+        <button class="btn btn-secondary" t-if="state.rows.length === 50" t-on-click="() => this.load(state.offset + 50)">Older</button>
+        <section class="card p-3 my-2" t-foreach="state.rows" t-as="r" t-key="r.id">
+            <strong>#<t t-esc="r.id"/> · <t t-esc="r.ref"/> · <t t-esc="r.status"/> <t t-if="r.copy">REPRINT</t></strong>
+            <span><t t-esc="r.date"/> UTC · <t t-esc="r.operator"/> · Table <t t-esc="r.payload.table"/></span>
+            <span t-if="r.approved">Approved by <t t-esc="r.approved"/></span>
+            <div t-foreach="Object.keys(r.payload.pages)" t-as="section" t-key="section">
+                <b t-esc="section"/>
+                <span t-foreach="r.payload.pages[section]" t-as="line" t-key="line_index">
+                    <t t-if="line.cancel"> CANCEL </t> <t t-esc="line.qty"/> × <t t-esc="line.product"/> ·
+                </span>
+            </div>
+            <div>
+                <button class="btn btn-primary" t-if="r.status === 'pending'" t-on-click="() => this.run(r, 'recover')">Resolve uncertain print</button>
+                <t t-if="r.status === 'printed' and !r.copy">
+                    <button class="btn btn-secondary" t-on-click="() => this.run(r, 'copy')">Reprint</button>
+                    <button class="btn btn-secondary" t-on-click="() => this.run(r, 'cancel')">Approve and print current cancellations</button>
+                </t>
+            </div>
+        </section>
+    </main>
+</t>
+</templates>

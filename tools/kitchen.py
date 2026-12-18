@@ -1,15 +1,6 @@
-"""Prepare station tickets for one order. No automatic dispatch."""
-from collections import defaultdict
+"""Compatibility import for the offline routing utility."""
+import runpy
+from pathlib import Path
 
-
-def tickets(lines, routes):
-    grouped = defaultdict(list)
-    seen = set()
-    for line in lines:
-        if line['id'] in seen:
-            raise ValueError('Repeated order line')
-        seen.add(line['id'])
-        stations = {routes[key] for key in line['categories'] if routes.get(key)}
-        station = stations.pop() if len(stations) == 1 and line['qty'] > 0 else 'REVIEW'
-        grouped[station].append({k: line[k] for k in ('id', 'product', 'qty', 'note')})
-    return dict(grouped)
+tickets = runpy.run_path(str(Path(__file__).resolve().parents[1] /
+                            'addons/moonlight_kitchen/routing.py'))['tickets']

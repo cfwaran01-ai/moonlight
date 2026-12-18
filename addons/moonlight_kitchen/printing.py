@@ -1,0 +1,189 @@
+import json
+import secrets
+
+from odoo import api, fields, models
+from odoo.exceptions import AccessError, UserError, ValidationError
+from .routing import changes, tickets
+from .snapshot import notes
+
+
+class Config(models.Model):
+    _inherit = 'pos.config'
+
+    ml_paper = fields.Selection([('80', '80 mm'), ('58', '58 mm')], string='Kitchen Print paper')
+    ml_food = fields.Many2many('pos.category', 'ml_food_category_rel', string='Kitchen categories')
+    ml_drinks = fields.Many2many('pos.category', 'ml_drink_category_rel', string='Barista categories')
+
+    def ml_assign_categories(self):
+        self.ensure_one()
+        self.check_access("write")
+        def categories(names):
+            ids = []
+            for name in names:
+                matches = self.env["pos.category"].search([("name", "=ilike", name)])
+                if len(matches) != 1:
+                    raise UserError("Select ambiguous or missing categories manually: " + name)
+                ids.extend(matches.ids)
+            return [fields.Command.set(ids)]
+        self.write(dict(ml_food=categories(["Dinner", "Breakfast"]),
+                        ml_drinks=categories(["Cold Drinks", "Hot Drinks"])))
+
+
+    @api.constrains('ml_food', 'ml_drinks', 'ml_paper', 'printer_ids')
+    def _check_sections(self):
+        for cfg in self:
+            if cfg.ml_paper and (cfg.ml_food & cfg.ml_drinks or cfg.printer_ids):
+                raise ValidationError('Use distinct sections and disable native preparation printers to prevent duplicates.')
+
+
+class Order(models.Model):
+    _inherit = 'pos.order'
+
+    ml_print_sequence = fields.Integer(copy=False, readonly=True)
+
+    def _print_rows(self):
+        self.ensure_one()
+        if self.state == 'cancel':
+            return {}
+        raw = json.loads(self.last_order_preparation_change or '{}')
+        lines, products = [], {}
+        for line in raw.get('lines', {}).values():
+            if line.get('quantity', 0) <= 0:
+                continue
+            product = self.env['product.product'].browse(line['product_id']).exists()
+            if not product or not line.get('uuid'):
+                raise UserError('Refresh the order and send it to preparation again.')
+            products[line['uuid']] = product.id
+            lines.append(dict(id=line['uuid'], product=line['name'], qty=line['quantity'],
+                              categories=product.pos_categ_ids.ids,
+                              note=notes(line.get('note'), line.get('customer_note'))))
+        cfg = self.config_id
+        routes = {i: 'KITCHEN' for i in cfg.ml_food.ids}
+        routes.update({i: 'BARISTA' for i in cfg.ml_drinks.ids})
+        groups = tickets(lines, routes)
+        if groups.get('REVIEW'):
+            raise UserError('Assign exactly one section for: ' +
+                            ', '.join(x['product'] for x in groups['REVIEW']))
+        return {x['id']: dict(x, section=section, product_id=products[x['id']])
+                for section, items in groups.items() for x in items}
+
+    def _print_lock(self):
+        # A concurrent writer must retry its transaction with a fresh snapshot.
+        self.env.cr.execute('UPDATE pos_order SET ml_print_sequence=COALESCE(ml_print_sequence,0)+1 WHERE id=%s RETURNING id', (self.id,))
+        if not self.env.cr.fetchone():
+            raise UserError('Order no longer available.')
+        self.invalidate_recordset(['ml_print_sequence'])
+
+
+class Batch(models.Model):
+    _name = 'moonlight.print.batch'
+    _description = 'Kitchen print history'
+    _order = 'id desc'
+    _rec_name = 'reference'
+
+    order_id = fields.Many2one('pos.order', ondelete='set null', index=True)
+    company_id = fields.Many2one('res.company', required=True)
+    reference = fields.Char(required=True)
+    operator_id = fields.Many2one('res.users', required=True)
+    approver_id = fields.Many2one('res.users')
+    status = fields.Selection([('pending', 'Check output'), ('printed', 'Printed'),
+                               ('failed', 'Failed')], required=True)
+    payload = fields.Json()
+    baseline = fields.Json()
+    token = fields.Char(groups='base.group_no_one')
+    reprint = fields.Boolean()
+
+    @api.model
+    def _order_for_print(self, oid):
+        if type(oid) is not int or not self.env.user.has_group('point_of_sale.group_pos_user'):
+            raise AccessError('POS access required.')
+        order = self.env['pos.order'].browse(oid).exists()
+        if not order or order.company_id != self.env.company or not order.config_id.ml_paper:
+            raise UserError('Check the order and Kitchen Print settings.')
+        order.check_access('read')
+        order._print_lock()
+        return order
+
+    @api.model
+    def claim(self, oid, session_id, expected):
+        order = self._order_for_print(oid)
+        if order.session_id.id != session_id or order.session_id.state != 'opened' or order.state != 'draft':
+            raise UserError('Select a draft in the current open session.')
+        raw = json.loads(order.last_order_preparation_change or '{}')
+        if expected != raw.get('lines', {}):
+            raise UserError('Order changed. Synchronize before printing.')
+        return self._prepare(order, 'normal')
+
+    def action_admin_print(self, mode):
+        self.ensure_one()
+        if not self.env.user.has_group('base.group_system') or mode not in ('cancel', 'copy', 'recover'):
+            raise AccessError('Administrator approval required.')
+        if self.sudo().company_id != self.env.company:
+            raise AccessError("Wrong company.")
+        order = self._order_for_print(self.sudo().order_id.id)
+        return self.sudo()._prepare(order, mode)
+
+    def _prepare(self, order, mode):
+        history = self.sudo().search([('order_id', '=', order.id)], limit=1)
+        if history and history.status == 'pending':
+            if mode != 'recover' or history.id != self.id:
+                raise UserError('Check the previous print in Kitchen Print History before retrying.')
+            return dict(recover=True, id=history.id, token=history.token)
+        if mode == 'recover':
+            raise UserError('Already resolved.')
+        last = self.sudo().search([('order_id', '=', order.id), ('status', '=', 'printed'),
+                                   ('reprint', '=', False)], limit=1)
+        before = last.baseline or {} if last else {}
+        copy = mode == 'copy'
+        if copy:
+            if self.status != 'printed' or self.reprint:
+                raise UserError('Choose an original confirmed batch.')
+            payload = dict(self.payload, reprint=True)
+            after = before
+        else:
+            after = order._print_rows()
+            pages = changes(before, after)
+            if not pages:
+                return False
+            cancel = any(x['cancel'] for rows in pages.values() for x in rows)
+            if cancel and mode != 'cancel':
+                raise UserError('An administrator must approve reductions in Kitchen Print History.')
+            if mode == 'cancel' and not cancel:
+                raise UserError('No cancellations awaiting approval.')
+            raw = json.loads(order.last_order_preparation_change or '{}')
+            payload = dict(pages=pages, table=order.table_id.table_number or 'Takeaway',
+                           order=order.pos_reference or order.name or str(order.id),
+                           waiter=order.employee_id.name or order.user_id.name,
+                           note=notes(raw.get('internal_note'), raw.get('general_customer_note')),
+                           paper=order.config_id.ml_paper, reprint=False)
+        token = secrets.token_hex(24)
+        batch = self.sudo().create(dict(order_id=order.id, company_id=order.company_id.id,
+            reference=payload['order'], operator_id=self.env.uid, status='pending',
+            approver_id=self.env.uid if mode == 'cancel' else False,
+            payload=payload, baseline=after, token=token, reprint=copy))
+        return dict(id=batch.id, token=token, payload=payload)
+
+    @api.model
+    def finish(self, bid, token, ok):
+        if type(bid) is not int or type(ok) is not bool or not isinstance(token, str):
+            raise AccessError('Invalid acknowledgement.')
+        batch = self.sudo().browse(bid).exists()
+        if not batch or batch.company_id != self.env.company or not secrets.compare_digest(batch.token, token):
+            raise AccessError('Unknown ticket.')
+        if batch.operator_id.id != self.env.uid and not self.env.user.has_group('base.group_system'):
+            raise AccessError('Only the operator or administrator can confirm.')
+        self._order_for_print(batch.order_id.id)
+        target = 'printed' if ok else 'failed'
+        if batch.status == 'pending':
+            batch.status = target
+        return batch.status == target
+
+    @api.model
+    def history(self, offset=0):
+        if not self.env.user.has_group('base.group_system') or type(offset) is not int or offset < 0:
+            raise AccessError('Administrator access required.')
+        rows = self.sudo().search([('company_id', '=', self.env.company.id)], offset=offset, limit=50)
+        return [dict(id=b.id, ref=b.reference, status=b.status, copy=b.reprint,
+                     operator=b.operator_id.name, approved=b.approver_id.name,
+                     date=fields.Datetime.to_string(b.create_date), payload=b.payload)
+                for b in rows]

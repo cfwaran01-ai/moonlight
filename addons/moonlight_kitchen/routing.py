@@ -1,0 +1,31 @@
+"""Prepare station tickets for one order. No automatic dispatch."""
+from collections import defaultdict
+
+
+def tickets(lines, routes):
+    grouped = defaultdict(list)
+    seen = set()
+    for line in lines:
+        if line['id'] in seen:
+            raise ValueError('Repeated order line')
+        seen.add(line['id'])
+        stations = {routes[key] for key in line['categories'] if routes.get(key)}
+        station = stations.pop() if len(stations) == 1 and line['qty'] > 0 else 'REVIEW'
+        grouped[station].append({k: line[k] for k in ('id', 'product', 'qty', 'note')})
+    return dict(grouped)
+
+
+def changes(before, after):
+    """Compare stable POS line identities, preserving the original cancellation text."""
+    pages = {}
+    for key in sorted(before.keys() | after.keys()):
+        old, new = before.get(key), after.get(key)
+        same = old and new and old['section'] == new['section'] and old['product_id'] == new['product_id']
+        shared = min(old['qty'], new['qty']) if same else 0
+        for row, sign in ((old, -1), (new, 1)):
+            if row and row['qty'] > shared:
+                pages.setdefault(row['section'], []).append({
+                    'product': row['product'], 'note': row['note'],
+                    'qty': round(row['qty'] - shared, 8), 'cancel': sign < 0,
+                })
+    return pages

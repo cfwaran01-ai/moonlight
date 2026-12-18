@@ -1,0 +1,32 @@
+/** @odoo-module **/
+import { Component, useState, onWillStart } from "@odoo/owl";
+import { registry } from "@web/core/registry";
+import { useService } from "@web/core/utils/hooks";
+import { dispatch } from "./ticket";
+
+class History extends Component {
+    static template = "moonlight_kitchen.History";
+    static props = ["*"];
+    setup() {
+        this.orm = useService("orm");
+        this.state = useState({ rows: [], offset: 0, busy: false });
+        onWillStart(() => this.load(0));
+    }
+    async load(offset) {
+        this.state.rows = await this.orm.call("moonlight.print.batch", "history", [offset]);
+        this.state.offset = offset;
+    }
+    async run(row, mode) {
+        if (this.state.busy) return;
+        this.state.busy = true;
+        try {
+            const call = (method, args) => this.orm.call("moonlight.print.batch", method, args);
+            const job = await call("action_admin_print", [[row.id], mode]);
+            await dispatch(job, (...args) => call("finish", args));
+        } finally {
+            this.state.busy = false;
+            await this.load(this.state.offset);
+        }
+    }
+}
+registry.category("actions").add("moonlight_kitchen.history", History);

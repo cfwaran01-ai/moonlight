@@ -19,7 +19,7 @@
                 </div>
                 <p t-if="row.note" t-esc="row.note"/>
                 <footer>
-                    <button t-on-click="printTicket" t-att-disabled="state.error">Print</button>
+                    <button t-if="!row.tracked" t-on-click="printTicket" t-att-disabled="state.error">Print</button>
                     <button t-on-click="() => this.refresh(row)" t-att-disabled="state.error" t-esc="next[row.stage]"/>
                 </footer>
             </article>

@@ -8,4 +8,25 @@
     </record>
     <menuitem id="menu_board" name="Kitchen" action="action_board" sequence="12"
               groups="group_kitchen,point_of_sale.group_pos_manager"/>
+    <record id="print_config" model="ir.ui.view">
+        <field name="name">pos.config.kitchen.print</field>
+        <field name="model">pos.config</field>
+        <field name="inherit_id" ref="point_of_sale.pos_config_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='configuration']" position="inside">
+                <group string="Kitchen Print · browser printer">
+                    <field name="ml_paper"/>
+                    <field name="ml_food" widget="many2many_tags" placeholder="Dinner, Breakfast"/>
+                    <field name="ml_drinks" widget="many2many_tags" placeholder="Cold Drinks, Hot Drinks"/>
+                    <button name="ml_assign_categories" type="object" string="Assign Moonlight categories"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+    <record id="history_action" model="ir.actions.client">
+        <field name="name">Kitchen Print History</field>
+        <field name="tag">moonlight_kitchen.history</field>
+    </record>
+    <menuitem id="print_history" name="Kitchen Print History" action="history_action"
+              groups="base.group_system" sequence="13"/>
 </odoo>
