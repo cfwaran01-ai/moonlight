@@ -16,10 +16,16 @@ vm.runInNewContext(src.replace(/^import .*$/gm, ""), {
 });
 const order = {id: 42, last_order_preparation_change: {lines: {}}};
 const pos = {
+    config: {id: 4, module_pos_restaurant: true},
     session: {id: 5},
     getOrder: () => order,
     sendOrderInPreparationUpdateLastChange: async () => { calls.push('send'); },
-    data: {network: {offline: false}, call: async (model, method, args) => {
+    data: {orm: {read: async (model, ids, fields) => {
+        assert.equal(model, 'pos.config');
+        assert.equal(ids[0], 4);
+        assert.equal(fields[0], 'ml_paper');
+        return [{ml_paper: '80'}];
+    }}, network: {offline: false}, call: async (model, method, args) => {
         calls.push(method);
         assert.equal(model, 'moonlight.print.batch');
         if (method === 'claim') {
@@ -46,4 +52,10 @@ await waiter.kitchenPrint();
 assert.equal(pos.mlPrinting, false);
 assert.equal(printed, 1);
 assert.equal(alerts.pop(), 'RPC failed');
+pos.data.orm.read = async () => [{ml_paper: false}];
+calls.length = 0;
+await waiter.kitchenPrint();
+assert.match(alerts.pop(), /register settings/);
+assert.deepEqual(calls, []);
+assert.equal(pos.mlPrinting, false);
 console.log('Double click, offline and failed RPC checks passed');

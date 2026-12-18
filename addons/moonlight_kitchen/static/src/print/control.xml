@@ -1,11 +1,11 @@
 <templates xml:space="preserve">
     <t t-name="moonlight_kitchen.Control" t-inherit="point_of_sale.ControlButtons" t-inherit-mode="extension">
         <xpath expr="//SelectPartnerButton" position="after">
-            <button t-if="pos.config.ml_paper and !props.showRemainingButtons"
-                    class="btn btn-secondary btn-lg" t-att-disabled="pos.mlPrinting" t-on-click="kitchenPrint">Kitchen Print</button>
+            <button t-if="(pos.config.module_pos_restaurant or pos.config.ml_paper) and !props.showRemainingButtons"
+                    aria-label="Kitchen Print" class="btn btn-dark btn-lg ml-kitchen-toolbar" t-att-disabled="pos.mlPrinting" t-on-click="kitchenPrint">Kitchen Print</button>
         </xpath>
         <xpath expr="//div[hasclass('control-buttons-modal')]/NoteButton" position="before">
-            <button t-if="pos.config.ml_paper" aria-label="Kitchen Print" class="ml-kitchen-action" t-att-class="buttonClass" t-att-disabled="pos.mlPrinting"
+            <button t-if="(pos.config.module_pos_restaurant or pos.config.ml_paper)" aria-label="Kitchen Print" class="ml-kitchen-action" t-att-class="buttonClass" t-att-disabled="pos.mlPrinting"
                     t-on-click="kitchenPrint"><i aria-hidden="true" class="fa fa-print me-2"/>Kitchen Print</button>
         </xpath>
     </t>

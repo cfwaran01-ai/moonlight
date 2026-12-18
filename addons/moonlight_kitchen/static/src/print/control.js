@@ -11,6 +11,12 @@ patch(ControlButtons.prototype, {
         pos.mlPrinting = true;
         try {
             if (pos.data.network.offline) throw new Error("Connect before printing.");
+            // A register opened before installation can have stale local fields.
+            // Check the current register before changing preparation state.
+            const [cfg] = await pos.data.orm.read("pos.config", [pos.config.id], ["ml_paper"]);
+            if (!cfg?.ml_paper) {
+                throw new Error("Select Kitchen Print paper in the register settings before printing.");
+            }
             await pos.sendOrderInPreparationUpdateLastChange(order, {});
             if (!Number.isInteger(order.id)) throw new Error("Synchronize the order first.");
             const call = (method, args) => pos.data.call("moonlight.print.batch", method, args);

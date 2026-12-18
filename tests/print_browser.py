@@ -54,6 +54,17 @@ with sync_playwright() as p:
         'jsonrpc':'2.0','method':'call','id':1,
         'params':{'db':'moonlight_print_ci','login':'admin','password':os.environ['PRINT_TEST_SECRET']}})
     assert auth.json().get('result',{}).get('uid')
+    # Simulate a browser with a stale config. The server still has 80 mm enabled.
+    stale = []
+    def old_config(route):
+        response = route.fetch()
+        body = response.json()
+        for cfg in body.get('result', {}).get('pos.config', []):
+            if cfg.get('id') == register and cfg.get('ml_paper'):
+                cfg['ml_paper'] = False
+                stale.append(True)
+        route.fulfill(response=response, json=body)
+    page.route('**/pos.session/load_data', old_config)
     page.goto(f'{base}/pos/ui/{register}?from_backend=True')
     try:
         def add(name):
@@ -65,6 +76,8 @@ with sync_playwright() as p:
         def send():
             page.get_by_role('button',name='Kitchen Print',exact=True).first.click()
         page.locator('.floor-table').first.click(timeout=45000)
+        assert stale, 'Expected stale configuration fixture'
+        page.locator('.ml-kitchen-toolbar').wait_for(state='visible', timeout=10000)
         page.locator('.more-btn:visible').first.click()
         menu = page.locator('.ml-kitchen-action')
         menu.wait_for(state='visible', timeout=10000)
