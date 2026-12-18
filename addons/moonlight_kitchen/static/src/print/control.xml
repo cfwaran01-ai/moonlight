@@ -5,8 +5,8 @@
                     class="btn btn-secondary btn-lg" t-att-disabled="pos.mlPrinting" t-on-click="kitchenPrint">Kitchen Print</button>
         </xpath>
         <xpath expr="//div[hasclass('control-buttons-modal')]/NoteButton" position="before">
-            <button t-if="pos.config.ml_paper" t-att-class="buttonClass" t-att-disabled="pos.mlPrinting"
-                    t-on-click="kitchenPrint"><i class="fa fa-print me-2"/>Kitchen Print</button>
+            <button t-if="pos.config.ml_paper" aria-label="Kitchen Print" class="ml-kitchen-action" t-att-class="buttonClass" t-att-disabled="pos.mlPrinting"
+                    t-on-click="kitchenPrint"><i aria-hidden="true" class="fa fa-print me-2"/>Kitchen Print</button>
         </xpath>
     </t>
 </templates>
