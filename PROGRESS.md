@@ -81,3 +81,9 @@ Updated the idle overlay with the supplied logo and smoke photo. Added static/sr
 
 ### December 18 • Transparent screensaver logo
 Use an inline SVG alpha filter on the original artwork in the preview and idle overlay. 28 Python tests including alpha mapping and 5 checkout mock scenarios passed. No database or filestore changes. Docker unavailable locally. Live rendering, PIN enrollment, checkout and the interactive release checks above remain open.
+
+## December 18 • Section printing on feature/kitchen-section-print
+- Backed up the local workspace before edits. Both private Codespace database dumps and matching filestore archives passed archive listing and SHA-256 verification before any staging upgrade. No restore test or deployment performed.
+- Extended moonlight_kitchen with per-register category mapping and 58/80 mm browser printing. Reused preparation snapshots and category routing. A server-side batch ledger tracks attempted, failed, partial and confirmed delivery. Administrator history supports review of reductions, cancellation tickets, recovery and marked reprints. See docs/kitchen.md.
+- Passed 31 local Python tests, client mocks, XML and JS checks. Odoo integration passed cashier restrictions, incremental quantity changes, partial delivery, retry, administrator reprint and cancellation approval. Chrome rendered a mixed ticket in real POS. The first complete workflow test timed out waiting for network idle after printing. Updated it to wait for server acknowledgement and added a restaurant table test. Rerun pending.
+- The print boundary is simulated in Chrome. Physical output, automatic cutting, split/transfer identity changes and shared-device waiter PIN switching remain unverified. Native sale cancellation permissions are unchanged.

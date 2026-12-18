@@ -58,18 +58,21 @@ with sync_playwright() as p:
     try:
         def add(name):
             page.locator('.product').filter(has_text=name).first.click(timeout=45000)
+        def print_batch():
+            with page.expect_response(lambda r: "moonlight.print.batch" in r.url and "/finish" in r.url, timeout=15000) as response:
+                send()
+            assert response.value.json().get('result') is True
         def send():
             page.get_by_role('button',name='Kitchen Print',exact=True).first.click()
         page.locator('.floor-table').first.click(timeout=45000)
         add('Rice CI')
         add('Tea CI')
-        send()
+        print_batch()
         page.wait_for_function('window.printed.length === 1', timeout=15000)
         pages = page.evaluate('window.printed[0]')
         assert all('Table 1' in ticket and 'Waiter ' in ticket for ticket in pages), pages
         assert len(pages)==2 and any('KITCHEN' in x and 'Rice CI' in x for x in pages)
         assert any('BARISTA' in x and 'Tea CI' in x for x in pages)
-        page.wait_for_load_state('networkidle')
         send()
         page.wait_for_function('window.printed.length === 1')
         page.wait_for_timeout(1500)
@@ -77,11 +80,10 @@ with sync_playwright() as p:
         assert page.evaluate('window.printed.length') == 1
         for product, section, count in [('Rice CI','KITCHEN',2), ('Tea CI','BARISTA',3)]:
             add(product)
-            send()
+            print_batch()
             page.wait_for_function('n => window.printed.length === n', arg=count, timeout=15000)
             delta = page.evaluate('window.printed.at(-1)')
             assert len(delta)==1 and section in delta[0] and '1 × ' + product in delta[0], delta
-            page.wait_for_load_state('networkidle')
         print('POS_BROWSER_PASS')
     except Exception:
         print('Fixture browser:', page.locator('body').inner_text()[:650], alerts[:4])

@@ -49,3 +49,6 @@ When a server backup is unavailable, preserve authorized read-only list exports 
 
 ## POS credit and screensaver
 Add optional Community addons for an online-only, administrator-approved Customer Credit / Invoice payment method with a posted unpaid invoice, native later payment registration, customer balance/history and immutable approval audit. Use a separate administrator approval PIN (not the shared staging login PIN). Retain native non-credit workflows, accounting and sync. Customize only the native idle overlay with the company logo, dark coffee colors and slow reduced-motion-aware smoke. Install and validate on a separate test database before enabling on any open register.
+
+## Kitchen printing
+Extend moonlight_kitchen with optional browser printing on one thermal device. Route Dinner and Breakfast to Kitchen, Cold Drinks and Hot Drinks to Barista. Separate pages, price-free tickets, confirmed incremental quantities, failure recovery and administrator reprints and cancellation tickets must coexist with the existing preparation board. Verify physical cuts and output on the target device before rollout.
