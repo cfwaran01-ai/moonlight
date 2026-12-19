@@ -12,3 +12,10 @@ docker compose run --rm -T -v "$dir/catalog:/tmp/catalog:ro" web odoo shell -d m
 
 docker compose run --rm -T web odoo -d moonlight_dev -i moonlight_menu,moonlight_online --without-demo=all --test-enable --test-tags /moonlight_menu,/moonlight_online --stop-after-init
 docker compose exec -T db psql -U odoo -d moonlight_dev -Atc "SELECT state FROM ir_module_module WHERE name='moonlight_menu'" | grep -qx installed
+if [ "${GITHUB_ACTIONS:-}" = true ]; then
+    export ML_CI_PASSWORD=$(openssl rand -hex 24)
+    export ML_CI_CODE=$(python -c 'import secrets; print(100000+secrets.randbelow(900000))')
+    docker compose run -d --name ml-online-browser -p 127.0.0.1:18075:8069 web odoo -d moonlight_dev '--db-filter=^moonlight_dev$' --no-database-list --max-cron-threads=0
+    curl --retry 6 --retry-all-errors --fail -sSL http://127.0.0.1:18075/web/login >/dev/null
+    python tests/online_browser.py
+fi
