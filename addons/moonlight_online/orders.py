@@ -163,8 +163,34 @@ class Online(models.Model):
             raise UserError('Register total differs from the submitted order. Review taxes and pricing.')
         change = {'lines':{l.uuid:dict(uuid=l.uuid,product_id=l.product_id.id,name=l.full_product_name,
                      basic_name=l.product_id.name,display_name=l.full_product_name,quantity=l.qty,note='',customer_note='')
-                     for l in order.lines},'metadata':{},'internal_note':'','general_customer_note':''}
+                     for l in order.lines},'metadata':{'serverDate':fields.Datetime.to_string(fields.Datetime.now())},'internal_note':'','general_customer_note':''}
         order.last_order_preparation_change=json.dumps(change)
         if takeaway:
             self._settle(order,employee,payment)
         return order
+
+
+class PosOrder(models.Model):
+    _inherit = 'pos.order'
+
+    @api.model
+    def _guard_online_tables(self, table_ids, exclude=()):
+        # Coordinate native table writes with online claims. Only block a second
+        # draft when an accepted online ticket still occupies that table.
+        for table_id in sorted(set(filter(None, table_ids))):
+            self.env.cr.execute('UPDATE restaurant_table SET active=active WHERE id=%s', (table_id,))
+            if self.env['moonlight.online'].sudo().search_count([
+                ('order_id.table_id','=',table_id), ('order_id.state','=','draft'),
+                ('order_id','not in',list(exclude)),
+            ]):
+                raise UserError('An online order occupies this table. Refresh the floor.')
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        self._guard_online_tables([v.get('table_id') for v in vals_list if v.get('state','draft')=='draft'])
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if vals.get('table_id') and any(o.table_id.id!=vals['table_id'] for o in self):
+            self._guard_online_tables([vals['table_id']], self.ids)
+        return super().write(vals)

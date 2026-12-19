@@ -41,6 +41,8 @@ class TestOnline(TestPoSCommon):
         self.assertEqual(order.state,'draft')
         self.assertEqual(order.lines.qty,2)
         self.assertTrue(order.last_order_preparation_change)
+        self.assertNotIn(self.table.id,self.queue._free(self.config).ids)
+        self.assertTrue(any(x["id"]==order.id for x in self.env["moonlight.kitchen.progress"].sudo().with_company(self.company).tickets()))
         with self.assertRaises(UserError), self.cr.savepoint():
             self._decide('A')
         other=self._new('B')
