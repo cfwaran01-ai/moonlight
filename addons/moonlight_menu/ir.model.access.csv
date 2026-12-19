@@ -1,0 +1,3 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+menu_settings,Menu settings,model_moonlight_menu,base.group_system,1,1,0,0
+menu_history,Menu history,model_moonlight_menu_log,base.group_system,1,0,0,0
