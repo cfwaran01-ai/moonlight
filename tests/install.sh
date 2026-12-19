@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+sh tests/finance_ci.sh
 docker compose config --quiet
 sh tests/print_ci.sh
 docker compose run --rm web odoo -d moonlight_dev -i moonlight_base --without-demo=all --stop-after-init

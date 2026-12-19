@@ -1,0 +1,129 @@
+<odoo>
+    <record id="finance_user" model="ir.model.access">
+        <field name="name">Moonlight Accounting · Accountant</field>
+        <field name="model_id" ref="model_moonlight_finance"/>
+        <field name="group_id" ref="account.group_account_user"/>
+        <field name="perm_read" eval="True"/>
+        <field name="perm_create" eval="True"/>
+        <field name="perm_write" eval="True"/>
+    </record>
+    <record id="finance_manager" model="ir.model.access">
+        <field name="name">Moonlight Accounting · Manager</field>
+        <field name="model_id" ref="model_moonlight_finance"/>
+        <field name="group_id" ref="account.group_account_manager"/>
+        <field name="perm_read" eval="True"/>
+        <field name="perm_create" eval="True"/>
+        <field name="perm_write" eval="True"/>
+    </record>
+    <record id="flow_list" model="ir.ui.view">
+        <field name="name">moonlight.cash.entries</field>
+        <field name="model">account.move</field>
+        <field name="priority">990</field>
+        <field name="arch" type="xml">
+            <list editable="bottom" create="0" delete="0" open_form_view="1">
+                <field name="date" readonly="1"/>
+                <field name="name" readonly="1"/>
+                <field name="journal_id" readonly="1"/>
+                <field name="partner_id" readonly="1"/>
+                <field name="ref" readonly="1"/>
+                <field name="moonlight_flow"/>
+            </list>
+        </field>
+    </record>
+    <record id="finance_form" model="ir.ui.view">
+        <field name="name">moonlight.finance.form</field>
+        <field name="model">moonlight.finance</field>
+        <field name="arch" type="xml">
+            <form string="Moonlight Accounting" class="ml-finance" duplicate="0" delete="0">
+                <header>
+                    <button name="action_refresh" type="object" string="Refresh" class="btn-dark"/>
+                    <button name="action_lines" type="object" string="Journal items" invisible="report == 'cash'"/>
+                    <button name="action_lines" type="object" string="Classify cash movements" invisible="report != 'cash'"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group><field name="report"/><field name="account_id" invisible="report != 'ledger'" options="{'no_create': True}"/></group>
+                        <group><field name="period" widget="radio" options="{'horizontal': True}"/><field name="anchor"/></group>
+                    </group>
+                    <field name="output" widget="html" readonly="1" nolabel="1"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <menuitem id="root" name="Moonlight Accounting" sequence="15"
+              web_icon="moonlight_accounting,static/description/icon.png"
+              groups="account.group_account_user,account.group_account_manager"/>
+    <menuitem id="customers" parent="root" name="Customers" sequence="20"/>
+    <menuitem id="vendors" parent="root" name="Vendors" sequence="30"/>
+    <menuitem id="books" parent="root" name="Income and Expenses" sequence="40"/>
+    <menuitem id="reports" parent="root" name="Statements" sequence="50"/>
+    <menuitem id="operations" parent="root" name="Operations" sequence="60"/>
+    <menuitem id="invoices" parent="customers" action="account.action_move_out_invoice_type" name="Customer Invoices" sequence="1"/>
+    <menuitem id="bills" parent="vendors" action="account.action_move_in_invoice_type" name="Vendor Bills" sequence="1"/>
+    <menuitem id="receipts" parent="customers" action="account.action_account_payments" name="Customer Payments" sequence="3"/>
+    <menuitem id="payments" parent="vendors" action="account.action_account_payments_payable" name="Vendor Payments" sequence="3"/>
+    <menuitem id="entries" parent="books" action="account.action_move_journal_line" name="Journal Entries"/>
+    <menuitem id="expenses" parent="books" action="hr_expense.hr_expense_actions_all" name="Employee Expenses" groups="hr_expense.group_hr_expense_manager"/>
+    <menuitem id="orders" parent="operations" action="point_of_sale.action_pos_pos_form" name="POS Orders" groups="point_of_sale.group_pos_user"/>
+    <menuitem id="sessions" parent="operations" action="point_of_sale.action_pos_session" name="POS Sessions" groups="point_of_sale.group_pos_manager"/>
+    <menuitem id="purchases" parent="operations" action="purchase.purchase_form_action" name="Purchase Orders" groups="purchase.group_purchase_user"/>
+    <menuitem id="movements" parent="operations" action="stock.stock_move_line_action" name="Stock Movements" groups="stock.group_stock_user"/>
+    <record id="action_dashboard" model="ir.actions.act_window">
+        <field name="name">Dashboard</field>
+        <field name="res_model">moonlight.finance</field>
+        <field name="view_mode">form</field>
+        <field name="context">{'default_report': 'dashboard'}</field>
+    </record>
+    <menuitem id="menu_dashboard" parent="root" action="action_dashboard" sequence="1"/>
+    <record id="action_profit" model="ir.actions.act_window">
+        <field name="name">Profit and Loss</field>
+        <field name="res_model">moonlight.finance</field>
+        <field name="view_mode">form</field>
+        <field name="context">{'default_report': 'profit'}</field>
+    </record>
+    <menuitem id="menu_profit" parent="reports" action="action_profit" sequence="2"/>
+    <record id="action_balance" model="ir.actions.act_window">
+        <field name="name">Balance Sheet</field>
+        <field name="res_model">moonlight.finance</field>
+        <field name="view_mode">form</field>
+        <field name="context">{'default_report': 'balance'}</field>
+    </record>
+    <menuitem id="menu_balance" parent="reports" action="action_balance" sequence="3"/>
+    <record id="action_cash" model="ir.actions.act_window">
+        <field name="name">Cash Flow Statement</field>
+        <field name="res_model">moonlight.finance</field>
+        <field name="view_mode">form</field>
+        <field name="context">{'default_report': 'cash'}</field>
+    </record>
+    <menuitem id="menu_cash" parent="reports" action="action_cash" sequence="4"/>
+    <record id="action_trial" model="ir.actions.act_window">
+        <field name="name">Trial Balance</field>
+        <field name="res_model">moonlight.finance</field>
+        <field name="view_mode">form</field>
+        <field name="context">{'default_report': 'trial'}</field>
+    </record>
+    <menuitem id="menu_trial" parent="reports" action="action_trial" sequence="5"/>
+    <record id="action_ledger" model="ir.actions.act_window">
+        <field name="name">General Ledger</field>
+        <field name="res_model">moonlight.finance</field>
+        <field name="view_mode">form</field>
+        <field name="context">{'default_report': 'ledger'}</field>
+    </record>
+    <menuitem id="menu_ledger" parent="reports" action="action_ledger" sequence="6"/>
+    <record id="action_ar" model="ir.actions.act_window">
+        <field name="name">Accounts Receivable</field>
+        <field name="res_model">account.move</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('state','=','posted'),('move_type','in',['out_invoice', 'out_refund']),('amount_residual','!=',0)]</field>
+        <field name="context">{'create': False, 'group_by': 'partner_id'}</field>
+    </record>
+    <menuitem id="menu_ar" parent="customers" action="action_ar" sequence="2"/>
+    <record id="action_ap" model="ir.actions.act_window">
+        <field name="name">Accounts Payable</field>
+        <field name="res_model">account.move</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('state','=','posted'),('move_type','in',['in_invoice', 'in_refund']),('amount_residual','!=',0)]</field>
+        <field name="context">{'create': False, 'group_by': 'partner_id'}</field>
+    </record>
+    <menuitem id="menu_ap" parent="vendors" action="action_ap" sequence="2"/>
+</odoo>
