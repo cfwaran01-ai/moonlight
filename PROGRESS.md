@@ -106,3 +106,10 @@ Register 4 returned 80 mm through the POS loader and the prior bundle contained 
 ### Register 4 category routing — 2026-12-19
 
 Backed up the preview and added Cold Juice, Cold Juices and Flavours to Barista alongside Cold Drinks and Hot Drinks. Kitchen retains Breakfast and Dinner. Verified the saved settings in a fresh Odoo shell. The reported pair produced one Barista group and all POS products in these seven categories routed without conflicts. Configuration only. No physical print or production changes. The original four-category setup helper would reset these additional mappings if rerun.
+
+### Moonlight Accounting — 2026-12-19
+
+Installed revision 439c4fd on the existing private 8070 preview after checking the database dump catalog and matching filestore archive. The new app uses native posted journal items and payment settlement. No parallel posting, standalone reconciliation or Sahal feature. See [accounting guide](docs/accounting.md) for access, timing and cash classification limits.
+
+- 34 local tests passed. [CI run 50439896608](https://github.com/cfwaran01-ai/moonlight/actions/runs/50439896608) passed all eight accounting integration tests, six credit tests, kitchen test and accounting and POS browser checks. Isolated fixtures covered the 74 vendor bill, 40 on the 10th and 34 on the 12th, customer collections, purchase billing, repeated POS sync and closing, cash, credit notes, periods, company isolation and permissions.
+- Installation preserved counts of moves, journal items, payments, POS orders, purchases and stock moves. Verified the app icon and administrator menu, all 18 report and period combinations in Odoo shell, open register and login redirect. The preview company had no posted entries. Historical financial completeness and nonzero preview balances remain unverified. Browser tests used the isolated database. No production changes.

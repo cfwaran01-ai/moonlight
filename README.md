@@ -14,3 +14,7 @@ docker compose up -d web
 Open http://127.0.0.1:8069 and change the initial Odoo administrator password immediately. Keep the server on loopback. The database user is privileged for isolated testing. Do not expose this stack or reuse production secrets. Scheduled jobs are disabled. Use `docker compose stop` and `docker compose start` to retain the database and filestore. Keep the original .env for restarts.
 
 The installer checks module state, not business workflows. CI uses disposable storage. Persistent free hosting has not been verified. Store private exports outside the checkout.
+
+## Moonlight Accounting
+
+See [installation, access and reporting](docs/accounting.md) for the Community app. Standalone reconciliation is outside the current scope.

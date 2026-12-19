@@ -14,7 +14,7 @@
 - Product import: categories, names, prices, and photographs from authorized export.
 - Desktop, tablet, and mobile usability.
 - Offline POS with safe sync/conflict strategy where technically feasible; test against actual Odoo 19 POS behavior.
-- Configurable payments; Sahal **Excel reconciliation first**. Live Sahal API is a later optional phase requiring official documentation.
+- Configurable native payments. Standalone reconciliation tools, including Sahal workflows and API integration, are outside the active scope. Keep internal Odoo matching and settlement intact.
 - Test hosting: prefer a low-cost/free environment if reliable persistent PostgreSQL/storage is available; otherwise local Docker is the initial environment.
 
 ## Implementation rules
@@ -38,7 +38,7 @@
 ## Additional acceptance criteria
 - QR catalog and optional table orders, management dashboard, recipe consumption where needed and kitchen status display.
 - Verify administrator, manager, cashier, waiter, kitchen and accountant privileges separately.
-- Keep Sahal API disabled pending official documentation and explicit authorization.
+- Register supplier and customer payments against posted documents. Check residuals after partial and full settlement.
 
 ## Full historical restore
 Extend the scope to historical records, accounting, user memberships, logo and print layouts. Use a separate isolated restore with a private Odoo backup and authorized compatible addons. Keep outbound mail, payment integrations and scheduled jobs off. Verify accounts and access, record counts, linked documents, inventory valuation, journal balances, tax totals and outstanding reconciliations before any cutover. Never publish backup contents or transfer active authentication secrets into the training system.
@@ -52,3 +52,6 @@ Add optional Community addons for an online-only, administrator-approved Custome
 
 ## Kitchen printing
 Extend moonlight_kitchen with optional browser printing on one thermal device. Route Dinner and Breakfast to Kitchen, Cold Drinks and Hot Drinks to Barista. Separate pages, price-free tickets, confirmed incremental quantities, failure recovery and administrator reprints and cancellation tickets must coexist with the existing preparation board. Verify physical cuts and output on the target device before rollout.
+
+## Moonlight Accounting
+Use one Odoo 19 Community app on the restaurant database with a dedicated icon, accountant and manager access, native customer and supplier documents, employee expenses and operational links. Daily, monthly and yearly reports use posted journal items in the active company. Include Profit and Loss, Balance Sheet, Cash Flow Statement, General Ledger and Trial Balance. Do not duplicate POS or purchase entries. Verify that a 74 bill paid in installments of 40 on the 10th and 34 on the 12th leaves 34 then zero.

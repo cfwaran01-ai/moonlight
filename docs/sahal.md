@@ -1,3 +1,5 @@
+> Archived. Standalone reconciliation is outside the current project scope. Moonlight Accounting does not install or call these tools.
+
 # Sahal offline review
 
 Use Python with openpyxl 3.1.x. Prepare two private XLSX copies for the same local business period, currency and timezone. Use only Sahal POS receipts and merchant activity. Exclude refunds for separate review. This normalized format has not been validated against the original workbooks.
