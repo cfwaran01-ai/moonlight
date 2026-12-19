@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 FROM odoo:19.0
 COPY --chown=root:root addons/ /mnt/extra-addons/
+COPY tools/stage_import.py /usr/local/share/stage_import.py
 USER root
 RUN cat > /usr/local/bin/moonlight.py <<'PY'
 import os, pwd, re, tempfile
@@ -91,6 +92,11 @@ def main():
                             ("db_port","PGPORT"), ("db_user","PGUSER"), ("db_password","PGPASSWORD")):
             print(option, "=", required(key), file=conf)
     os.environ.pop("STAGE_ADMIN_PASSWORD", None)
+    if name == 'moonlight_stage' and os.getenv('STAGE_CATALOG'):
+        subprocess.run(["odoo", "shell", "-c", conf.name, "-d", name, "--no-http",
+                        "--addons-path=/mnt/extra-addons", "--max-cron-threads=0"],
+                       input=Path("/usr/local/share/stage_import.py").read_bytes(),check=True)
+        os.environ.pop('STAGE_CATALOG')
     os.execvp("odoo", ["odoo", "-c", conf.name, "-d", name, "--db-filter=^"+name+"$",
         "--no-database-list", "--proxy-mode", "--http-port="+str(port),
         "--data-dir="+str(root), "--addons-path=/mnt/extra-addons",

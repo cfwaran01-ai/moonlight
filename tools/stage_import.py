@@ -14,12 +14,23 @@ def check(ok, label):
 
 
 def migrate(env):
+    if env.cr.dbname == 'moonlight_stage' and os.getenv('STAGE_CATALOG'):
+        import zlib
+        data = json.loads(zlib.decompress(base64.b64decode(os.environ['STAGE_CATALOG'])))
+        if env.ref('__import__.ml_pos_config_' + data['config'][0], raise_if_not_found=False):
+            return
+        apply_records(env, data, True)
+        return
     check(env.cr.dbname == 'moonlight_dev', 'staging only')
     file = Path('/tmp/moonlight-staging.zip')
     digest = hashlib.sha256(file.read_bytes()).hexdigest()
     check(digest == os.environ.get('BUNDLE_HASH'), 'bundle mismatch')
     with zipfile.ZipFile(file) as z:
         d = json.loads(z.read('records.json'))
+    apply_records(env, d, False)
+
+
+def apply_records(env, d, railway):
     check(env.company.currency_id.name == d['config'][2] == 'USD', 'currency mismatch')
     xml = env['ir.model.data']
     def key(model, code):
@@ -120,6 +131,8 @@ def migrate(env):
     vals=dict(name=cfg[1],module_pos_restaurant=True,iface_splitbill=cfg[4]=='True',
               show_product_images=cfg[5]=='True',manual_discount=cfg[6]=='True',
               iface_printbill=True,self_ordering_mode='mobile',self_ordering_service_mode='table')
+    if railway:
+        vals.update(module_pos_hr=True, self_ordering_mode='nothing')
     conf=fetch('pos.config',cfg[0],dict(vals,floor_ids=[(6,0,fid)],payment_method_ids=[(6,0,mid)]))
     verify(conf,vals)
     check(set(conf.floor_ids.ids)==set(fid) and set(conf.payment_method_ids.ids)==set(mid),'POS assignments')
@@ -127,7 +140,15 @@ def migrate(env):
     check(env['product.template'].search_count([('available_in_pos','=',True)])==len(d['products']),'extra products')
     env.flush_all()
     print('Verified',len(methods),'methods, linked',len(mid),'floors linked',len(fid),flush=True)
-    if os.environ.get('APPLY_STAGING')=='yes' and not already:
+    if railway:
+        settings = env.ref('moonlight_menu.settings')
+        sahal = conf.payment_method_ids.filtered(lambda m: m.name == 'Sahal')
+        check(len(sahal)==1, 'Sahal configuration')
+        settings.write(dict(register_id=conf.id,sahal_id=sahal.id))
+        env.company.name = 'Moonlight Café (Staging)'
+        env.cr.commit()
+        print('STAGING IMPORT OK', conf.id, flush=True)
+    elif os.environ.get('APPLY_STAGING')=='yes' and not already:
         env.cr.commit()
         print('STAGING COMMITTED')
     else:
