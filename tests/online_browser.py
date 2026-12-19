@@ -31,6 +31,7 @@ url='http://127.0.0.1:18075'
 with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=shutil.which('google-chrome'))
     page=browser.new_page(viewport={'width':1280,'height':840})
+    page.on('response',lambda r:print('Order RPC',r.status,r.json().get('error',{}).get('message','ok')) if '/moonlight.online/' in r.url else None)
     page.on('pageerror',lambda e:print('Browser error',str(e)[:320]))
     page.on('console',lambda m:print('Console',m.text[:300]) if m.type=='error' else None)
     auth=page.request.post(url+'/web/session/authenticate',data={'jsonrpc':'2.0','id':1,'method':'call',
@@ -45,7 +46,8 @@ with sync_playwright() as p:
         if unlock.is_visible():
             unlock.click()
         if not popup.is_visible():
-            code.press_sequentially(os.environ['ML_CI_CODE'])
+            code.press_sequentially(os.environ['ML_CI_CODE'],delay=170)
+            page.wait_for_timeout(350)
             code.press('Enter')
         popup.wait_for(timeout=20000)
         assert 'ML-BROWSER' in popup.inner_text()
