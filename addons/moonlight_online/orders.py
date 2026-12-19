@@ -1,3 +1,4 @@
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 import hmac
 import json
@@ -16,6 +17,8 @@ _logger = logging.getLogger(__name__)
 class Settings(models.Model):
     _inherit = 'moonlight.menu'
 
+    exchange_error = fields.Char(readonly=True)
+    last_exchange = fields.Datetime(readonly=True)
     sahal_id = fields.Many2one('pos.payment.method', string='Existing Sahal method')
     verifier_ids = fields.Many2many('hr.employee', string='Sahal verifiers')
     register_id = fields.Many2one('pos.config', string='Online restaurant register',
@@ -44,10 +47,17 @@ class Online(models.Model):
     employee_id = fields.Many2one('hr.employee')
     decided = fields.Datetime()
     acknowledged = fields.Boolean()
+    contact_cleared = fields.Boolean()
+    attempts = fields.Integer()
+    attempt_time = fields.Datetime()
 
     @api.model
     def _exchange(self):
         config = self.env.ref('moonlight_menu.settings')
+        expired = self.search([('acknowledged','=',True),('decided','<',fields.Datetime.now()-timedelta(days=1)),
+                               ('contact_cleared','=',False)],limit=100)
+        for row in expired:
+            row.write(dict(payload={k:v for k,v in row.payload.items() if k not in ('name','mobile')},contact_cleared=True))
         if not config.enabled or not config.register_id:
             return
         origin = os.getenv('ML_MENU_ORIGIN','')
@@ -65,8 +75,11 @@ class Online(models.Model):
             if not isinstance(data.get('pending'),list):
                 raise ValueError()
         except (ValueError,requests.RequestException,AttributeError) as exc:
+            config.exchange_error = type(exc).__name__
             _logger.warning('Online queue unavailable (%s)', type(exc).__name__)
             return
+        if config.exchange_error or not config.last_exchange or config.last_exchange < fields.Datetime.now()-timedelta(minutes=1):
+            config.write(dict(exchange_error=False,last_exchange=fields.Datetime.now()))
         done.filtered(lambda r:r.reference in data.get('ack',[])).write({'acknowledged':True})
         for item in data['pending']:
             if not self.search_count([('reference','=',item['id'])]):
@@ -147,14 +160,21 @@ class Online(models.Model):
         config = session.config_id
         if type(employee_id)!=int or type(accept)!=bool or not isinstance(pin,str):
             raise AccessError('Invalid employee')
+        if not isinstance(reference,str) or len(reference)>64 or len(pin)>64:
+            raise AccessError('Invalid request')
+        row = self.sudo().search([('reference','=',reference)],limit=1)
+        if not row or row.status!='pending':
+            raise UserError('Order already handled or missing.')
+        now = fields.Datetime.now()
+        recent = row.attempt_time and row.attempt_time > now-timedelta(minutes=1)
+        if recent and row.attempts>=5:
+            return {'error':'Too many incorrect PINs. Wait a minute.'}
         employee = self.env['hr.employee'].sudo().search(fields.Domain(config._employee_domain(self.env.uid)) &
                      fields.Domain('id','=',employee_id), limit=1)
         if (not employee or employee in config.minimal_employee_ids or not employee.pin or
                 not hmac.compare_digest(employee.pin.encode(),pin.encode())):
-            raise AccessError('Check employee permissions and PIN.')
-        row = self.sudo().search([('reference','=',reference)],limit=1)
-        if not row or row.status!='pending':
-            raise UserError('Order already handled or missing.')
+            row.write(dict(attempts=row.attempts+1 if recent else 1,attempt_time=now))
+            return {'error':'Check employee permissions and PIN.'}
         # Concurrent decisions conflict here, before creating POS or payment records.
         row.write({'status':'accepted' if accept else 'rejected','employee_id':employee.id,
                    'decided':fields.Datetime.now()})

@@ -53,8 +53,9 @@ class TestOnline(TestPoSCommon):
         self.assertFalse(other.order_id)
 
     def test_validation(self):
-        with self.assertRaises(AccessError), self.cr.savepoint():
-            self.queue.decide(self.pos_session.id,'A',self.staff.id,'',True,self.table.id)
+        failure=self.queue.decide(self.pos_session.id,'A',self.staff.id,'',True,self.table.id)
+        self.assertIn('error',failure)
+        self.assertEqual(self.row.attempts,1)
         self.tea.list_price=3
         with self.assertRaises(UserError), self.cr.savepoint():
             self._decide('A')

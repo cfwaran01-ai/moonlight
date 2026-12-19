@@ -71,6 +71,7 @@ patch(Navbar.prototype, {
             const id = await this.pos.data.orm.call("moonlight.online", "decide", [
                 this.pos.session.id, item.id, this.pos.getCashier().id, values.get("pin"), accept, table, payment,
             ]);
+            if (id?.error) return window.alert(id.error);
             this.ml.orders = this.ml.orders.filter(o => o.id !== item.id);
             if (id && table) await this.pos.data.loadServerOrders([["id", "=", id]]);
         } catch (e) {

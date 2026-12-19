@@ -6,6 +6,7 @@
       <field name="enabled" position="after">
         <field name="sahal_id" options="{'no_create':True}"/>
         <field name="verifier_ids" widget="many2many_tags" options="{'no_create':True}"/>
+        <field name="last_exchange"/><field name="exchange_error"/>
         <field name="register_id" options="{'no_create':True}"/>
       </field>
     </field>
