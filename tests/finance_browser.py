@@ -32,14 +32,14 @@ with sync_playwright() as p:
         dashboard = page.locator(".ml-statements")
         dashboard.get_by_text("Net profit", exact=True).wait_for(timeout=45000)
         assert dashboard.locator("strong").count() == 6
-        report = page.locator('[name="report"] select')
+        report = page.locator('.ml-report-picker')
         for name, heading in [("Profit and Loss", "Profit and Loss"), ("Balance Sheet", "Balance Sheet"),
                               ("Cash Flow Statement", "Cash Flow Statement"), ("Trial Balance", "Trial Balance"),
                               ("General Ledger", "General Ledger")]:
-            report.select_option(label=name)
+            report.get_by_text(name, exact=True).click(timeout=10000)
             dashboard.locator("h2").filter(has_text=heading).wait_for(timeout=10000)
         page.set_viewport_size({"width":390,"height":844})
-        report.select_option(label="Dashboard")
+        report.get_by_text("Dashboard", exact=True).click(timeout=10000)
         dashboard.get_by_text("Net profit", exact=True).wait_for()
         assert dashboard.evaluate("e => e.scrollWidth <= e.clientWidth + 2")
         print("FINANCE_BROWSER_PASS")

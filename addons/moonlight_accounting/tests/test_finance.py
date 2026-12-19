@@ -142,3 +142,25 @@ class TestFinance(TestPoSCommon):
         bill.action_post()
         self.assertEqual(bill.amount_residual, 74)
         self.assertEqual(self.figures()["payable"] - initial, 74)
+
+    def test_period_totals_and_credit_note(self):
+        for period in ("day", "month", "year"):
+            self.report.period = period
+            before = self.figures()["income"]
+            invoice = self.invoice("out_invoice", 100)
+            invoice.action_post()
+            refund = self.invoice("out_refund", 25)
+            refund.action_post()
+            self.assertEqual(self.figures()["income"] - before, 75)
+        self.report.anchor = date(2026, 1, 1)
+        self.assertEqual(self.figures()["income"], 0)
+        self.assertEqual(self.figures()["receivable"], 225)
+
+    def test_other_company_excluded(self):
+        invoice = self.invoice("in_invoice", 74)
+        invoice.action_post()
+        other = self.env["res.company"].create({"name": "Separate test entity"})
+        report = self.report.sudo().with_company(other)
+        totals, rows = report._figures()
+        self.assertEqual(totals["payable"], 0)
+        self.assertFalse(rows)

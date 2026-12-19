@@ -2,7 +2,7 @@ from collections import defaultdict
 
 from markupsafe import Markup
 from odoo import api, fields, models, _
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError
 from odoo.tools import format_amount
 
 from .statements import summarize, cash_flows
@@ -39,6 +39,11 @@ class Finance(models.TransientModel):
     anchor = fields.Date(required=True, default=fields.Date.context_today, string="Date")
     account_id = fields.Many2one("account.account", string="Ledger account")
     output = fields.Html(compute="_compute_output", readonly=True)
+
+    @api.depends("report")
+    def _compute_display_name(self):
+        for rec in self:
+            rec.display_name = dict(REPORTS).get(rec.report, "Moonlight Accounting")
 
     def _scope(self):
         self.ensure_one()
@@ -139,10 +144,12 @@ class Finance(models.TransientModel):
                 detail("Income", "income", -1, 2, "income")
                 detail("Expenses", "expense", 1, 2, "expense")
         elif self.report == "balance":
-            for label, key in (("Assets", "assets"), ("Liabilities", "liabilities"), ("Equity", "equity"), ("Difference", "difference")):
+            for label, key, prefix, sign in (("Assets", "assets", "asset", 1),
+                                              ("Liabilities", "liabilities", "liability", -1),
+                                              ("Equity", "equity", "equity", -1)):
                 card(label, key)
-                if key != "difference":
-                    detail(label, key.rstrip("s") if key != "liabilities" else "liability", 1 if key == "assets" else -1, 4, key)
+                detail(label, prefix, sign, 4, key)
+            card("Difference", "difference")
         elif self.report == "cash":
             groups, _ids = self._cash()
             rows = []

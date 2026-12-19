@@ -41,9 +41,10 @@
                     <button name="action_lines" type="object" string="Classify cash movements" invisible="report != 'cash'"/>
                 </header>
                 <sheet>
+                    <field name="report" widget="radio" options="{'horizontal': True}" class="ml-report-picker"/>
                     <group>
-                        <group><field name="report"/><field name="account_id" invisible="report != 'ledger'" options="{'no_create': True}"/></group>
-                        <group><field name="period" widget="radio" options="{'horizontal': True}"/><field name="anchor"/></group>
+                        <group><field name="period" widget="radio" options="{'horizontal': True}"/></group>
+                        <group><field name="anchor"/><field name="account_id" invisible="report != 'ledger'" options="{'no_create': True}"/></group>
                     </group>
                     <field name="output" widget="html" readonly="1" nolabel="1"/>
                 </sheet>
