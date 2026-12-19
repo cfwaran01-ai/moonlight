@@ -103,3 +103,42 @@ class TestFinance(TestPoSCommon):
         for group in ("user", "manager"):
             accountant = new_test_user(self.env, login="finance_" + group, groups="account.group_account_" + group)
             self.assertIn("Posted only", self.env["moonlight.finance"].with_user(accountant).create({}).output)
+
+    def test_pos_session_once(self):
+        import copy
+        self.config = self.basic_config
+        self.open_new_session()
+        product = self.create_product("Test tea", self.categ_basic, 10)
+        payload = self.create_ui_order_data([(product, 2)], {"state": "paid"},
+                                            customer=self.customer, payments=[(self.cash_pm1, 20)])
+        self.report.anchor = date.today()
+        self.report.period = "year"
+        initial = self.figures()["income"]
+        for attempt in range(2):
+            self.env["pos.order"].sync_from_ui([copy.deepcopy(payload)])
+        self.assertEqual(self.env["pos.order"].search_count([("uuid", "=", payload["uuid"])]), 1)
+        self.pos_session.post_closing_cash_details(20)
+        self.pos_session.close_session_from_ui()
+        self.assertEqual(self.pos_session.state, "closed")
+        self.assertEqual(self.figures()["income"] - initial, 20)
+
+    def test_purchase_to_bill(self):
+        product = self.env["product.product"].create({
+            "name": "Purchase test", "type": "consu", "purchase_method": "purchase",
+            "supplier_taxes_id": [Command.clear()],
+        })
+        po = self.env["purchase.order"].with_company(self.company).create({
+            "partner_id": self.customer.id, "order_line": [Command.create({
+                "product_id": product.id, "product_qty": 1, "price_unit": 74,
+            })]})
+        po.button_confirm()
+        self.assertTrue(po.picking_ids)
+        po.action_create_invoice()
+        bill = po.invoice_ids
+        self.assertEqual(len(bill), 1)
+        bill.invoice_date = self.day
+        bill.date = self.day
+        initial = self.figures()["payable"]
+        bill.action_post()
+        self.assertEqual(bill.amount_residual, 74)
+        self.assertEqual(self.figures()["payable"] - initial, 74)
