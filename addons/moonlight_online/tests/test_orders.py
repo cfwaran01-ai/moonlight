@@ -22,6 +22,7 @@ class TestOnline(TestPoSCommon):
         cat = self.env['pos.category'].sudo().create({'name':'Hot drinks'})
         self.tea = self.tea.sudo()
         self.tea.write(dict(available_in_pos=True,pos_categ_ids=[Command.set(cat.ids)],taxes_id=[Command.clear()]))
+        self.bank_pm1.sudo().name='Sahal'
         self.open_new_session()
         self.queue = self.env['moonlight.online'].with_company(self.company)
         self.row = self._new('A')
@@ -64,7 +65,6 @@ class TestOnline(TestPoSCommon):
 
     def test_sahal(self):
         row = self._new('C','takeaway')
-        self.bank_pm1.sudo().name='Sahal'
         self.menu.sahal_id=self.bank_pm1
         payment=dict(verified=True,method=self.bank_pm1.id,amount='4.00',reference='TEST01')
         def pay(body,ref='C'):
