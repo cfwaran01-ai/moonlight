@@ -39,7 +39,15 @@ with sync_playwright() as p:
     page.goto(f'{url}/pos/ui/{register}?from_backend=True')
     try:
         popup=page.locator('[aria-label="Online orders"]')
-        popup.wait_for(timeout=45000)
+        unlock=page.locator('.open-register-btn')
+        code=page.get_by_placeholder('Enter your PIN')
+        unlock.or_(code).or_(popup).first.wait_for(timeout=45000)
+        if unlock.is_visible():
+            unlock.click()
+        if not popup.is_visible():
+            code.press_sequentially(os.environ['ML_CI_CODE'])
+            code.press('Enter')
+        popup.wait_for(timeout=20000)
         assert 'ML-BROWSER' in popup.inner_text()
         assert 'Tea CI' in popup.inner_text()
         assert popup.locator('select[name=table]').count()==1
