@@ -10,6 +10,10 @@ docker compose start web
 
 Use `-u moonlight_accounting` for upgrades. Do not run fixture scripts on operational databases. Refresh the web client after installation. Open **Moonlight Accounting → Dashboard**. Use the report selector or Statements menu and choose a date and Daily, Monthly or Yearly. Refresh after new postings. Calendar periods include the whole selected day, month or year. An annual report is a calendar year, even if the company's fiscal year differs.
 
+## Starting fresh
+
+Use new transactions only. Leave legacy balances and transactions in the source system. Do not load historical accounting exports, replay old POS sessions or post old purchases. Keep private backups and archives separate. Payments against new invoices still use native Odoo settlement.
+
 ## Access and workflows
 
 - Native Accounting User or Accounting Manager membership controls dashboard access. Menu visibility alone does not grant accounting rights. Native journal, company, POS, Purchasing, Stock and Employee Expenses permissions still apply. A POS-only cashier cannot run the finance report. Select a single company when comparing standard document lists with statements.
@@ -21,7 +25,7 @@ Use `-u moonlight_accounting` for upgrades. Do not run fixture scripts on operat
 
 ## Reading the reports
 
-Posted items only, in company currency, excluding off-balance accounts. The app never adds imported historical snapshots to journal totals. Results depend on the opening entries, posted history, chart of accounts and correct taxes in this database. They are management reports, not a certification of historical completeness.
+Posted items only, in company currency, excluding off-balance accounts. The app never adds imported historical snapshots to journal totals. Reports cover posted activity in this database. A period opening balance carries forward earlier entries from these new books.
 
 - Profit and Loss uses activity in income and expense accounts, net of returns. The balance sheet carries all activity through the period end, including cumulative unallocated earnings. A nonzero difference needs investigation.
 - Receivable and payable cards are net ledger balances at period end, including advances and credits. Customer and vendor lists show currently outstanding documents. A bill paid later can appear in an earlier ledger balance and be absent from today's open list.

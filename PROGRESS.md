@@ -113,3 +113,7 @@ Installed revision 439c4fd on the existing private 8070 preview after checking t
 
 - 34 local tests passed. [CI run 50439896608](https://github.com/cfwaran01-ai/moonlight/actions/runs/50439896608) passed all eight accounting integration tests, six credit tests, kitchen test and accounting and POS browser checks. Isolated fixtures covered the 74 vendor bill, 40 on the 10th and 34 on the 12th, customer collections, purchase billing, repeated POS sync and closing, cash, credit notes, periods, company isolation and permissions.
 - Installation preserved counts of moves, journal items, payments, POS orders, purchases and stock moves. Verified the app icon and administrator menu, all 18 report and period combinations in Odoo shell, open register and login redirect. The preview company had no posted entries. Historical financial completeness and nonzero preview balances remain unverified. Browser tests used the isolated database. No production changes.
+
+### Accounting scope decision — 2026-12-19
+
+Historical accounting migration is excluded and no longer pending. This supersedes earlier full accounting restore plans. Use new entries only and retain native settlement. Checked Compose, staging import and installation scripts for automatic history loading. The separate archive loader was not run. No database, backup, archive or POS changes.

@@ -40,12 +40,10 @@
 - Verify administrator, manager, cashier, waiter, kitchen and accountant privileges separately.
 - Register supplier and customer payments against posted documents. Check residuals after partial and full settlement.
 
-## Full historical restore
-Extend the scope to historical records, accounting, user memberships, logo and print layouts. Use a separate isolated restore with a private Odoo backup and authorized compatible addons. Keep outbound mail, payment integrations and scheduled jobs off. Verify accounts and access, record counts, linked documents, inventory valuation, journal balances, tax totals and outstanding reconciliations before any cutover. Never publish backup contents or transfer active authentication secrets into the training system.
+## Migration boundary
+Start Moonlight Accounting with new transactions only. Exclude historical accounting migration, including opening balances from the old system, journal entries, invoices, bills, payments and outstanding balances. Do not replay prior sales or purchases into the ledger or restore the old database over the new books.
 
-
-When a server backup is unavailable, preserve authorized read-only list exports privately with source database IDs and integrity checks. Treat the result as a review snapshot. Keep operational posting and any eventual cutover separate.
-
+Preserve POS products, settings, user access, logo and print layouts. Keep existing private review archives and backups separate from operational records. Never transfer active authentication secrets into training.
 
 ## POS credit and screensaver
 Add optional Community addons for an online-only, administrator-approved Customer Credit / Invoice payment method with a posted unpaid invoice, native later payment registration, customer balance/history and immutable approval audit. Use a separate administrator approval PIN (not the shared staging login PIN). Retain native non-credit workflows, accounting and sync. Customize only the native idle overlay with the company logo, dark coffee colors and slow reduced-motion-aware smoke. Install and validate on a separate test database before enabling on any open register.
