@@ -1,0 +1,31 @@
+"""Exercise the bundled idle preview without a live register or credentials."""
+from pathlib import Path
+import shutil
+
+from playwright.sync_api import sync_playwright
+
+preview = Path(__file__).resolve().parents[1] / "addons/moonlight_pos_saver/static/src/preview.html"
+with sync_playwright() as p:
+    browser = p.chromium.launch(executable_path=shutil.which("google-chrome"))
+    page = browser.new_page()
+    for width, height in [(1280, 720), (390, 844), (844, 390), (768, 1024)]:
+        page.set_viewport_size({"width": width, "height": height})
+        page.goto(preview.as_uri())
+        page.evaluate('Promise.all([...document.images].map(img => img.decode()))')
+        page.evaluate("async () => {const img = new Image(); img.src = 'steam.jpg'; await img.decode()}")
+        assert page.locator("time").inner_text() and page.locator("span").inner_text()
+        logo = page.locator(".moonlight-saver-logo").bounding_box()
+        assert abs(logo["x"] * 2 + logo["width"] - width) < 2
+        assert abs(logo["y"] * 2 + logo["height"] - height) < 2
+        assert logo["y"] > page.locator("span").bounding_box()["y"]
+        assert page.evaluate("getComputedStyle(document.querySelector('.moonlight-saver-brand')).pointerEvents === 'none'")
+        assert page.evaluate("document.getAnimations().length === 3")
+        page.evaluate("document.getAnimations().forEach(a => {a.pause(); a.currentTime = 0})")
+        frame = page.screenshot()
+        page.evaluate("document.getAnimations().forEach(a => a.currentTime = 5400)")
+        assert frame != page.screenshot()
+        page.emulate_media(reduced_motion="reduce")
+        assert page.evaluate("document.getAnimations().length === 0")
+        page.emulate_media(reduced_motion="no-preference")
+        print("SAVER_PASS", width, height)
+    browser.close()

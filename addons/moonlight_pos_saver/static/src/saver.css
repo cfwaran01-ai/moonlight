@@ -1,12 +1,13 @@
-/* Only the native idle overlay; no login screen, clock, or navigation overrides. */
+/* Native SaverScreen still owns the clock, idle timer and unlock events. */
 .moonlight-saver.login-overlay {
-    background: radial-gradient(ellipse at 50% 70%, #3e2b20 0%, #20150f 48%, #100c09 100%) !important;
-    color: #fff !important;
+    background: #030100 !important;
+    color: #fff3dd !important;
     overflow: hidden;
     isolation: isolate;
 }
 .moonlight-saver .screen-login-header {
-    color: #fff;
+    color: #fff3dd;
+    text-shadow: 0 2px 9px #000;
     z-index: 3;
 }
 .moonlight-saver-brand {
@@ -23,50 +24,59 @@
     position: relative;
     z-index: 2;
     height: auto;
-    width: min(70vw, 68vh, 510px);
+    width: min(86vw, 94vh, 1080px);
     clip-path: polygon(0 0,100% 0,100% 81%,84% 81%,84% 100%,0 100%);
     object-fit: contain;
-    /* Convert dark ink to opaque white and the light JPEG matte to zero alpha. */
-    filter: url("#moonlight-white-ink");
+    filter: url("#moonlight-white-ink") sepia(.48) saturate(1.65)
+        drop-shadow(0 0 5px #ffc07466) drop-shadow(0 3px 12px #160800aa);
     user-select: none;
 }
+/* Keep the broad upper cloud and the narrower rising plumes moving independently. */
 .moonlight-smoke {
     position: absolute;
     left: 50%;
     top: 50%;
+    width: min(132vw, 158vh, 1920px);
+    height: min(112vh, 112vw);
+    background: url("/moonlight_pos_saver/static/src/steam.jpg") center / 100% 100% no-repeat;
     mix-blend-mode: screen;
-    mask-image: radial-gradient(ellipse, black 15%, transparent 70%);
-    width: min(140vw, 1300px);
-    height: min(90vh, 720px);
-    opacity: .45;
+    mask-image: radial-gradient(ellipse, black 34%, transparent 72%);
+    transform: translate(-50%, -50%);
     pointer-events: none;
-    background:
-        url("/moonlight_pos_saver/static/src/steam.jpg") center / cover no-repeat,
-        radial-gradient(ellipse at 48% 46%, #d9c5b612 0%, transparent 47%);
-    transform: translate(-50%, -40%) rotate(-14deg);
-    animation: moonlight-smoke-drift 23s ease-in-out infinite alternate;
 }
-.moonlight-smoke-two {
-    animation-duration: 31s;
-    animation-delay: -13s;
-    transform-origin: 38% 72%;
-    opacity: .48;
+.moonlight-smoke-one {
+    mask-image: radial-gradient(ellipse 52% 78% at 50% 40%, black 44%, transparent 96%);
+    animation: moonlight-cloud 22s ease-in-out infinite;
+}
+.moonlight-smoke-two, .moonlight-smoke-three {
+    width: min(124vw, 122vh, 1400px);
+    height: min(102vh, 140vw);
+    mask-image: radial-gradient(ellipse 32% 46% at 50% 59%, black 28%, transparent 99%);
+    animation: moonlight-rise 16s linear -4s infinite;
+    opacity: 0;
 }
 .moonlight-smoke-three {
-    animation-duration: 39s;
-    animation-delay: -27s;
-    transform-origin: 66% 66%;
-    opacity: .25;
+    animation-duration: 21s;
+    animation-delay: -15s;
+    scale: -1 1;
+    transform-origin: left center;
 }
-@keyframes moonlight-smoke-drift {
-    0% { transform: translate(-53%, -31%) rotate(-14deg) scale(.78); opacity: .25; }
-    53% { transform: translate(-46%, -47%) rotate(9deg) scale(1.02); opacity: .36; }
-    100% { transform: translate(-55%, -64%) rotate(-5deg) scale(1.16); opacity: .22; }
+@keyframes moonlight-cloud {
+    0%, 100% { transform: translate(-50%, -50%) scale(1.04); opacity: .82; }
+    36% { transform: translate(-47%, -54%) rotate(5deg) scale(1.14); opacity: .61; }
+    73% { transform: translate(-54%, -52%) rotate(-4deg) scale(1.1); opacity: .75; }
 }
-@media (max-width: 600px) {
-    .moonlight-saver-logo { width: min(80vw, 68vh); }
+@keyframes moonlight-rise {
+    0% { transform: translate(-53%, -16%) rotate(-14deg) scale(.68, .96); opacity: 0; }
+    23% { transform: translate(-47%, -34%) rotate(4deg) scale(.82, 1); opacity: .49; }
+    55% { transform: translate(-54%, -58%) rotate(12deg) scale(1.04, 1.12); opacity: .36; }
+    100% { transform: translate(-44%, -92%) rotate(-8deg) scale(1.38, 1.2); opacity: 0; }
+}
+@media (orientation: portrait) {
+    .moonlight-smoke-one { width: 170vw; height: 85vh; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .moonlight-smoke { animation: none; opacity: .20; }
+    .moonlight-saver .moonlight-smoke { animation: none; }
+    .moonlight-smoke-one { opacity: .78; }
+    .moonlight-smoke-two, .moonlight-smoke-three { display: none; }
 }
-
