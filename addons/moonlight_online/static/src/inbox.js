@@ -59,7 +59,13 @@ patch(Navbar.prototype, {
         if (this.ml.busy || !form.reportValidity()) return;
         const values = new FormData(form);
         const table = accept && item.mode === "dine" ? Number(values.get("table")) : false;
-        const payment = null;
+        const payment = accept && item.mode === "takeaway" ? {
+            amount: values.get("amount"), method: Number(values.get("method")),
+            verified: values.get("verified") === "on", reference: values.get("reference"),
+        } : null;
+        if (accept && item.mode === "dine" && !table) return window.alert("Choose a table.");
+        if (payment && (!payment.method || !payment.verified || !payment.amount))
+            return window.alert("Verify the actual Sahal receipt first.");
         this.ml.busy = true;
         try {
             const id = await this.pos.data.orm.call("moonlight.online", "decide", [

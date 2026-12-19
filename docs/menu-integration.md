@@ -7,3 +7,13 @@ Open Point of Sale → Digital Menu Integration as a system administrator. Choos
 The Worker accepts PUT /api/integration/catalog with server-only Bearer authentication and JSON containing revision, categories (id, name, parent, sequence) and items (variant id, name, price, categories). A matching revision acknowledgement is required. Never publish images or customer data here. A product must be active, sellable, available in POS and in at least one included category. Prices use USD variant list prices, without customer-specific tax, fiscal position, inventory or pricelist rules. Confirm the register matches these assumptions before any launch.
 
 Back up the database and filestore together outside Git and export the staging D1 database before changes. Disable publication before restoring. Preserve presentation mappings. Roll back the Worker to its prior build and retain all new records. Do not uninstall modules from a populated system to roll back.
+
+## Online orders
+
+Install moonlight_online and select one restaurant register in Digital Menu Integration. Enable employees and use individual PINs. Only basic and advanced employees should handle orders. Restrict access to this register to trusted restaurant operators. Use the POS header Online Orders control. The browser polls every five seconds while visible. Sound requires a browser interaction and playback permission. The server also retries every minute through its scheduled action.
+
+Odoo sends POST /api/integration/orders with a decisions array through the same HTTPS and Bearer channel. The Worker acknowledges terminal states and returns pending orders. Only committed decisions travel upstream on a subsequent transaction. An interrupted exchange leaves an order Pending. Verify the POS record before retrying. Use Online Order Queue to check acknowledged status.
+
+For Dine-in choose a free table, provide your PIN and accept. The server checks current products and prices. If the request no longer matches, reject and request a new order after confirming with the customer. A draft remains occupied even after kitchen service until normal POS settlement. Grouped tables are unavailable. Unsynchronized offline activity on another terminal cannot be observed by the server. Reconnect registers before assigning tables.
+
+The kitchen board reads last_order_preparation_change on the POS order. A waiter can continue using existing section print controls. No physical printer is triggered from the Worker. Test the register's kitchen routing, open orders, tax configuration and devices before enabling customer traffic.

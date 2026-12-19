@@ -61,3 +61,29 @@ class TestOnline(TestPoSCommon):
         with self.assertRaises(UserError), self.cr.savepoint():
             self._decide('A')
         self.assertEqual(self.row.status,'pending')
+
+    def test_sahal(self):
+        row = self._new('C','takeaway')
+        self.bank_pm1.sudo().name='Sahal'
+        self.menu.sahal_id=self.bank_pm1
+        payment=dict(verified=True,method=self.bank_pm1.id,amount='4.00',reference='TEST01')
+        def pay(body,ref='C'):
+            return self.queue.decide(self.pos_session.id,ref,self.staff.id,self.pin,True,False,body)
+        with self.assertRaises(AccessError), self.cr.savepoint():
+            pay(payment)
+        self.menu.verifier_ids=self.staff
+        for invalid in (None,dict(payment,amount='4.01'),dict(payment,verified=False),dict(payment,method=-1)):
+            with self.assertRaises(UserError), self.cr.savepoint():
+                pay(invalid)
+        self.assertFalse(row.order_id)
+        paid = self.env['pos.order'].browse(pay(payment))
+        self.assertEqual(paid.state,'paid')
+        self.assertFalse(paid.table_id)
+        self.assertEqual(paid.payment_ids,row.payment_id)
+        self.assertEqual(row.payment_id.amount,4)
+        self.assertEqual(row.verified_by,self.staff)
+        self.assertTrue(row.verified_at)
+        self._new('D','takeaway')
+        for ref in ('C','D'):
+            with self.assertRaises(UserError), self.cr.savepoint():
+                pay(payment,ref)

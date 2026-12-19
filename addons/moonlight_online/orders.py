@@ -1,3 +1,4 @@
+from decimal import Decimal, InvalidOperation
 import hmac
 import json
 import logging
@@ -15,6 +16,8 @@ _logger = logging.getLogger(__name__)
 class Settings(models.Model):
     _inherit = 'moonlight.menu'
 
+    sahal_id = fields.Many2one('pos.payment.method', string='Existing Sahal method')
+    verifier_ids = fields.Many2many('hr.employee', string='Sahal verifiers')
     register_id = fields.Many2one('pos.config', string='Online restaurant register',
                                   domain="[('company_id','=',company_id),('module_pos_restaurant','=',True)]")
 
@@ -26,6 +29,13 @@ class Online(models.Model):
     _rec_name = 'reference'
     _unique_ref = models.Constraint('UNIQUE(reference)', 'Order already received.')
 
+    _unique_tx = models.Constraint('UNIQUE(transaction_ref)', 'Sahal receipt already verified.')
+    _unique_payment = models.Constraint('UNIQUE(payment_id)', 'Payment already verified.')
+    transaction_ref = fields.Char()
+    verified_at = fields.Datetime()
+    verified_by = fields.Many2one('hr.employee')
+    verified_amount = fields.Float(digits=(16,2))
+    payment_id = fields.Many2one('pos.payment',ondelete='restrict')
     reference = fields.Char(required=True)
     payload = fields.Json(required=True)
     status = fields.Selection([('pending','Pending'),('accepted','Accepted'),('rejected','Rejected')],
@@ -97,10 +107,39 @@ class Online(models.Model):
                 'methods':self._methods(session.config_id)}
 
     def _methods(self, config):
+        method = self.env.ref('moonlight_menu.settings').sudo().sahal_id
+        if (method and method in config.payment_method_ids and method.company_id==config.company_id
+                and 'sahal' in method.name.lower() and method.type=='bank' and not method.split_transactions):
+            return [{'id':method.id,'name':method.name}]
         return []
 
     def _settle(self, order, employee, payment):
-        raise UserError('Takeaway requires manual Sahal verification.')
+        settings = self.env.ref('moonlight_menu.settings')
+        methods = self._methods(order.config_id)
+        if employee not in settings.verifier_ids:
+            raise AccessError('Only designated employees can verify Sahal receipts.')
+        if (not methods or not isinstance(payment,dict) or payment.get('verified') is not True
+                or type(payment.get('method'))!=int or methods[0]['id']!=payment['method']):
+            raise UserError('Select the existing Sahal method and verify the actual receipt.')
+        try:
+            amount = Decimal(str(payment.get('amount')))
+        except InvalidOperation:
+            raise UserError('Enter the amount received.')
+        if not amount.is_finite() or amount<=0 or amount!=Decimal(self.payload['total'])/100:
+            raise UserError('Payment must equal the submitted total.')
+        ref = str(payment.get('reference') or '').strip().upper()
+        if ref and not re.fullmatch('[A-Z0-9_.-]{1,80}',ref):
+            raise UserError('Invalid payment reference.')
+        if ref and self.search_count([('transaction_ref','=',ref)]):
+            raise UserError('Sahal receipt already verified.')
+        now = fields.Datetime.now()
+        order.add_payment(dict(pos_order_id=order.id,payment_method_id=payment['method'],
+                               amount=order.amount_total,payment_date=now))
+        order._process_saved_order(False)
+        if order.state not in ('paid','done','invoiced') or len(order.payment_ids)!=1:
+            raise UserError('Could not settle order.')
+        self.write(dict(verified_by=employee.id,verified_at=now,verified_amount=float(amount),
+                        transaction_ref=ref or False,payment_id=order.payment_ids.id))
 
     @api.model
     def decide(self, session_id, reference, employee_id, pin, accept, table_id=False, payment=None):

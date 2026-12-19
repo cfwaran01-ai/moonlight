@@ -4,6 +4,8 @@
     <field name="inherit_id" ref="moonlight_menu.form"/>
     <field name="arch" type="xml">
       <field name="enabled" position="after">
+        <field name="sahal_id" options="{'no_create':True}"/>
+        <field name="verifier_ids" widget="many2many_tags" options="{'no_create':True}"/>
         <field name="register_id" options="{'no_create':True}"/>
       </field>
     </field>

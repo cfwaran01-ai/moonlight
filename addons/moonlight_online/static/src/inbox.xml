@@ -18,7 +18,16 @@
         <option value="">Select available table</option>
         <option t-foreach="ml.tables" t-as="table" t-key="table.id" t-att-value="table.id" t-esc="table.name"/>
       </select>
-      <p t-else="">Sahal payment unverified</p>
+      <div t-else="">
+       <p>Sahal payment unverified</p>
+       <select class="form-select" name="method">
+        <option value="">Choose payment method</option>
+        <option t-foreach="ml.methods" t-as="method" t-key="method.id" t-att-value="method.id" t-esc="method.name"/>
+       </select>
+       <input class="form-control my-2" name="amount" type="text" inputmode="decimal" placeholder="Amount received (USD)"/>
+       <input class="form-control my-2" name="reference" maxlength="80" placeholder="Sahal transaction reference (optional)"/>
+       <label><input type="checkbox" name="verified"/> I checked the merchant receipt and amount</label>
+      </div>
       <input class="form-control my-2" name="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Employee PIN" required="required"/>
       <button type="submit" class="btn btn-primary" t-att-disabled="ml.busy">Accept</button>
       <button type="button" class="btn btn-danger ms-2" t-att-disabled="ml.busy" t-on-click="(ev) => this.decideOnline(ev,o,false)">Reject</button>
