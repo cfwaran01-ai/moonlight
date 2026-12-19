@@ -9,5 +9,5 @@ if [ "${1:-}" = "--fixture-only" ]; then exit 0; fi
 chmod 755 "$dir/catalog"
 docker compose run --rm -T -v "$dir/catalog:/tmp/catalog:ro" web odoo shell -d moonlight_dev --no-http < tests/catalog_odoo.py
 
-docker compose run --rm -T web odoo -d moonlight_dev -i moonlight_menu --without-demo=all --test-enable --test-tags /moonlight_menu --stop-after-init
+docker compose run --rm -T web odoo -d moonlight_dev -i moonlight_menu,moonlight_online --without-demo=all --test-enable --test-tags /moonlight_menu,/moonlight_online --stop-after-init
 docker compose exec -T db psql -U odoo -d moonlight_dev -Atc "SELECT state FROM ir_module_module WHERE name='moonlight_menu'" | grep -qx installed

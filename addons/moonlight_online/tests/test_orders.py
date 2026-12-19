@@ -1,0 +1,60 @@
+import secrets
+from odoo import Command
+from odoo.tests import tagged
+from odoo.exceptions import AccessError, UserError
+from odoo.addons.point_of_sale.tests.common import TestPoSCommon
+
+
+@tagged('post_install','-at_install')
+class TestOnline(TestPoSCommon):
+    def setUp(self):
+        super().setUp()
+        self.config = self.basic_config
+        self.pin = str(secrets.randbelow(900000)+100000)
+        self.staff = self.env['hr.employee'].create(dict(name='Demo',pin=self.pin,company_id=self.company.id))
+        self.config.write(dict(module_pos_restaurant=True,module_pos_hr=True,
+                               basic_employee_ids=[Command.set(self.staff.ids)]))
+        floor = self.env['restaurant.floor'].create(dict(name='Cafe',pos_config_ids=[Command.link(self.config.id)]))
+        self.table = self.env['restaurant.table'].create(dict(table_number=17,floor_id=floor.id))
+        self.menu = self.env.ref('moonlight_menu.settings')
+        self.menu.write(dict(company_id=self.company.id,register_id=self.config.id,enabled=True))
+        self.tea = self.create_product('Black tea', self.categ_basic, 2)
+        cat = self.env['pos.category'].create({'name':'Hot drinks'})
+        self.tea.write(dict(available_in_pos=True,pos_categ_ids=[Command.set(cat.ids)],taxes_id=[Command.clear()]))
+        self.open_new_session()
+        self.queue = self.env['moonlight.online'].with_company(self.company)
+        self.row = self._new('A')
+
+    def _new(self, ref, mode='dine'):
+        return self.queue.sudo().create(dict(reference=ref,payload=dict(id=ref,mode=mode,total=400,
+            mobile='0000000000',items=[dict(id=self.tea.id,cents=200,quantity=2)])))
+
+    def _decide(self,ref,accept=True):
+        return self.queue.decide(self.pos_session.id,ref,self.staff.id,self.pin,accept,self.table.id)
+
+    def test_dine(self):
+        self.assertEqual(len(self.queue.inbox(self.pos_session.id)['orders']),1)
+        order = self.env['pos.order'].browse(self._decide('A'))
+        self.assertEqual(order.table_id,self.table)
+        self.assertEqual(order.amount_total,4)
+        self.assertEqual(order.state,'draft')
+        self.assertEqual(order.lines.qty,2)
+        self.assertTrue(order.last_order_preparation_change)
+        with self.assertRaises(UserError), self.cr.savepoint():
+            self._decide('A')
+        other=self._new('B')
+        with self.assertRaises(UserError), self.cr.savepoint():
+            self._decide('B')
+        self._decide('B',False)
+        self.assertFalse(other.order_id)
+
+    def test_validation(self):
+        with self.assertRaises(AccessError), self.cr.savepoint():
+            self.queue.decide(self.pos_session.id,'A',self.staff.id,'',True,self.table.id)
+        self.tea.list_price=3
+        with self.assertRaises(UserError), self.cr.savepoint():
+            self._decide('A')
+        self.tea.available_in_pos=False
+        with self.assertRaises(UserError), self.cr.savepoint():
+            self._decide('A')
+        self.assertEqual(self.row.status,'pending')

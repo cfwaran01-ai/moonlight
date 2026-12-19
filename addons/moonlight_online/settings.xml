@@ -1,0 +1,28 @@
+<odoo>
+  <record id="form" model="ir.ui.view">
+    <field name="name">moonlight.menu.online</field><field name="model">moonlight.menu</field>
+    <field name="inherit_id" ref="moonlight_menu.form"/>
+    <field name="arch" type="xml">
+      <field name="enabled" position="after">
+        <field name="register_id" options="{'no_create':True}"/>
+      </field>
+    </field>
+  </record>
+  <record id="access" model="ir.model.access">
+    <field name="name">Online audit</field><field name="model_id" ref="model_moonlight_online"/>
+    <field name="group_id" ref="base.group_system"/><field name="perm_read" eval="True"/>
+  </record>
+  <record id="audit" model="ir.actions.act_window">
+    <field name="name">Online Order Queue</field><field name="res_model">moonlight.online</field>
+    <field name="view_mode">list,form</field>
+  </record>
+  <menuitem id="queue" name="Online Order Queue" action="audit" groups="base.group_system" parent="point_of_sale.menu_point_root"/>
+  <data noupdate="1">
+    <record id="poll" model="ir.cron">
+      <field name="name">Moonlight online orders</field>
+      <field name="model_id" ref="model_moonlight_online"/>
+      <field name="state">code</field><field name="code">model._exchange()</field>
+      <field name="interval_number">1</field><field name="interval_type">minutes</field>
+    </record>
+  </data>
+</odoo>
