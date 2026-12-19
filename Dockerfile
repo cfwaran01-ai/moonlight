@@ -29,13 +29,53 @@ def main():
     os.setuid(user.pw_uid)
     os.environ["HOME"] = str(root)
     import psycopg2
+    import subprocess, time
+    bootstrap = os.environ.pop("STAGE_DB_BOOTSTRAP", "")
+    marker = root / ".initialize-moonlight-stage"
+    if bootstrap and name == "moonlight_stage" and user.pw_name == required("PGUSER"):
+        for retry in range(12):
+            try:
+                db = psycopg2.connect(host=required("PGHOST"), port=int(required("PGPORT")),
+                    user="postgres", password=bootstrap, dbname=name, connect_timeout=5)
+                break
+            except psycopg2.OperationalError:
+                if retry == 11: raise
+                time.sleep(3)
+        with db, db.cursor() as c:
+            c.execute("SELECT to_regclass('public.ir_module_module')")
+            if not c.fetchone()[0]:
+                c.execute("SELECT count(*) FROM pg_tables WHERE schemaname='public'")
+                if c.fetchone()[0]: raise SystemExit("Nonempty staging database")
+                c.execute("SELECT 1 FROM pg_roles WHERE rolname='odoo'")
+                if not c.fetchone():
+                    c.execute("CREATE ROLE odoo LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD %s", (required("PGPASSWORD"),))
+                c.execute("ALTER DATABASE moonlight_stage OWNER TO odoo")
+                c.execute("CREATE EXTENSION IF NOT EXISTS unaccent")
+                c.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm")
+                marker.touch()
+        db.close()
     with psycopg2.connect(host=required("PGHOST"), port=int(required("PGPORT")),
                           user=required("PGUSER"), password=required("PGPASSWORD"),
                           dbname=name, connect_timeout=10) as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT current_setting('is_superuser'), to_regclass('public.ir_module_module')")
-            if cur.fetchone() != ("off", "ir_module_module"):
+            superuser, base = cur.fetchone()
+            if superuser != "off" or (not base and not marker.exists()):
                 raise SystemExit("Check database restore and Odoo role")
+            if not base and name == "moonlight_stage":
+                conn.commit()
+                subprocess.run(["odoo", "-d", name, "--db-filter=^moonlight_stage$",
+                    "--no-http", "--stop-after-init", "--max-cron-threads=0",
+                    "--addons-path=/mnt/extra-addons", "--without-demo=all",
+                    "-i", "moonlight_online,moonlight_accounting,moonlight_credit,moonlight_pos_saver"],
+                    check=True)
+            if name == "moonlight_stage" and marker.exists():
+                from passlib.hash import pbkdf2_sha512
+                hashed = pbkdf2_sha512.using(rounds=600000).hash(required("STAGE_ADMIN_PASSWORD"))
+                cur.execute("UPDATE res_users SET password=%s WHERE id=(SELECT res_id FROM ir_model_data WHERE module='base' AND name='user_admin')", (hashed,))
+                if cur.rowcount != 1: raise SystemExit("Missing staging administrator")
+                conn.commit()
+                marker.unlink()
             cur.execute("SELECT latest_version FROM ir_module_module WHERE name='base' AND state='installed'")
             version = cur.fetchone()
             if not version or not version[0].startswith("19.0."):
@@ -50,6 +90,7 @@ def main():
         for option, key in (("admin_passwd","ODOO_MASTER_PASSWORD"), ("db_host","PGHOST"),
                             ("db_port","PGPORT"), ("db_user","PGUSER"), ("db_password","PGPASSWORD")):
             print(option, "=", required(key), file=conf)
+    os.environ.pop("STAGE_ADMIN_PASSWORD", None)
     os.execvp("odoo", ["odoo", "-c", conf.name, "-d", name, "--db-filter=^"+name+"$",
         "--no-database-list", "--proxy-mode", "--http-port="+str(port),
         "--data-dir="+str(root), "--addons-path=/mnt/extra-addons",
