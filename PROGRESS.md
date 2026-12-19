@@ -117,3 +117,9 @@ Installed revision 439c4fd on the existing private 8070 preview after checking t
 ### Accounting scope decision — 2026-12-19
 
 Historical accounting migration is excluded and no longer pending. This supersedes earlier full accounting restore plans. Use new entries only and retain native settlement. Checked Compose, staging import and installation scripts for automatic history loading. The separate archive loader was not run. No database, backup, archive or POS changes.
+
+### Amber POS screensaver — 2026-12-19
+
+Updated the native saver styling and standalone preview with the existing brand and steam assets. Three CSS layers drift behind a stationary warm logo. Reduced motion keeps a still background. No change to authentication, unlock handling or idle timing.
+
+34 local tests and [CI 50443652041](https://github.com/cfwaran01-ai/moonlight/actions/runs/50443652041) passed. Chrome checked animation frames, centering, clock/date and reduced motion at 1280×720, 390×844, 844×390 and 768×1024. Verified the private preview backup catalogs before deploying 95c5c3e. Confirmed the live preview and compiled POS bundle 5f93ea0. Register 4 remained open. Signed-in idle activation and unlock were not exercised. Sync orders before reloading an existing tab. No production changes.
