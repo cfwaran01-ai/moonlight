@@ -108,7 +108,7 @@ class Online(models.Model):
         config = session.config_id
         if type(employee_id)!=int or type(accept)!=bool or not isinstance(pin,str):
             raise AccessError('Invalid employee')
-        employee = self.env['hr.employee'].sudo().search(config._employee_domain(self.env.uid) &
+        employee = self.env['hr.employee'].sudo().search(fields.Domain(config._employee_domain(self.env.uid)) &
                      fields.Domain('id','=',employee_id), limit=1)
         if (not employee or employee in config.minimal_employee_ids or not employee.pin or
                 not hmac.compare_digest(employee.pin.encode(),pin.encode())):

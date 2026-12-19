@@ -11,15 +11,16 @@ class TestOnline(TestPoSCommon):
         super().setUp()
         self.config = self.basic_config
         self.pin = str(secrets.randbelow(900000)+100000)
-        self.staff = self.env['hr.employee'].create(dict(name='Demo',pin=self.pin,company_id=self.company.id))
-        self.config.write(dict(module_pos_restaurant=True,module_pos_hr=True,
+        self.staff = self.env['hr.employee'].sudo().create(dict(name='Demo',pin=self.pin,company_id=self.company.id))
+        self.config.sudo().write(dict(module_pos_restaurant=True,module_pos_hr=True,
                                basic_employee_ids=[Command.set(self.staff.ids)]))
-        floor = self.env['restaurant.floor'].create(dict(name='Cafe',pos_config_ids=[Command.link(self.config.id)]))
-        self.table = self.env['restaurant.table'].create(dict(table_number=17,floor_id=floor.id))
-        self.menu = self.env.ref('moonlight_menu.settings')
+        floor = self.env['restaurant.floor'].sudo().create(dict(name='Cafe',pos_config_ids=[Command.link(self.config.id)]))
+        self.table = self.env['restaurant.table'].sudo().create(dict(table_number=17,floor_id=floor.id))
+        self.menu = self.env.ref('moonlight_menu.settings').sudo()
         self.menu.write(dict(company_id=self.company.id,register_id=self.config.id,enabled=True))
         self.tea = self.create_product('Black tea', self.categ_basic, 2)
-        cat = self.env['pos.category'].create({'name':'Hot drinks'})
+        cat = self.env['pos.category'].sudo().create({'name':'Hot drinks'})
+        self.tea = self.tea.sudo()
         self.tea.write(dict(available_in_pos=True,pos_categ_ids=[Command.set(cat.ids)],taxes_id=[Command.clear()]))
         self.open_new_session()
         self.queue = self.env['moonlight.online'].with_company(self.company)
