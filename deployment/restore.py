@@ -123,6 +123,8 @@ def main():
     folder=ROOT/'transfer'
     folder.mkdir(exist_ok=True)
     spec={'db.dump':(10115461,os.environ['DUMP_HASH']),'files.tgz':(23427172,os.environ['FILES_HASH'])}
+    if os.getenv('ALLOW_INITIAL_UPLOAD') != 'yes':
+        check(all((folder/name).is_file() for name in spec),'Initial upload disabled')
     receive(folder,spec)
     extract(folder/'files.tgz',FILES)
     bootstrap=os.environ.pop('RESTORE_BOOTSTRAP','')
@@ -169,6 +171,24 @@ def main():
             check(c.fetchone()==(85781,96,7,5),'Rehearsal counts changed')
             print('Rehearsal startup verified',flush=True)
         (folder/'upgraded').touch()
+    if os.environ.get('CHECK_RESTORED_COPY') == 'yes':
+        with psycopg2.connect(dbname=DB) as db, db.cursor() as c:
+            c.execute("SELECT name FROM ir_module_module WHERE state='installed'")
+            check((MODULES|{'moonlight_online','moonlight_menu'}).issubset({r[0] for r in c.fetchall()}),'Missing modules on restart')
+            for table in ('pos_order','restaurant_table','restaurant_floor','hr_employee','moonlight_history','res_users','product_template'):
+                c.execute('SELECT count(*) FROM '+table)
+                check(c.fetchone()[0]==COUNTS[table],table+' changed')
+            c.execute("SELECT store_fname,checksum FROM ir_attachment WHERE store_fname IS NOT NULL")
+            rows=c.fetchall()
+            for key,digest in rows:
+                path=(FILES/key).resolve()
+                check(FILES.resolve() in path.parents and path.is_file(),'Missing file after restart')
+                if digest:
+                    check(hashlib.sha1(path.read_bytes()).hexdigest()==digest,'File differs after restart')
+            c.execute("SELECT count(*) FROM ir_attachment WHERE res_model='product.template' AND res_field='image_1920'")
+            check(c.fetchone()[0]==162,'Product image count after restart')
+            c.execute("SELECT module_pos_hr,module_pos_restaurant,active FROM pos_config WHERE id=4")
+            print('Restart verification passed, attachments:',len(rows),'register 4 HR/restaurant/active:',c.fetchone(),flush=True)
     os.execvp('odoo',args)
 
 
