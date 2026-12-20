@@ -16,7 +16,8 @@ FILES = ROOT / 'filestore' / DB
 MODULES = {'moonlight_'+m for m in ('history','pos_saver','base','kitchen','credit','accounting')}
 COUNTS = {'pos_order':5,'restaurant_table':96,'restaurant_floor':4,
           'hr_employee':7,'ir_attachment':1436,'res_users':9,'product_template':164,
-          'account_move':0,'pos_payment_method':8,'stock_move':0}
+          'account_move':0,'pos_payment_method':8,'stock_move':0,'pos_config':2,'pos_category':15,
+          'res_groups_users_rel':43,'moonlight_history':85781}
 
 
 def check(ok, label):
@@ -93,6 +94,8 @@ def verify(c):
     for table,count in COUNTS.items():
         c.execute('SELECT count(*) FROM '+table)
         check(c.fetchone()[0]==count,table+' count changed')
+    c.execute("SELECT count(*) FROM ir_attachment WHERE res_model='product.template' AND res_field='image_1920'")
+    check(c.fetchone()[0]==162,'Product images')
     c.execute('SELECT store_fname,checksum FROM ir_attachment WHERE store_fname IS NOT NULL')
     rows=c.fetchall()
     check(len(rows)==1431,'Attachment count')
@@ -161,6 +164,10 @@ def main():
         with psycopg2.connect(dbname=DB) as db, db.cursor() as c:
             c.execute("SELECT name FROM ir_module_module WHERE state='installed'")
             check((MODULES|{'moonlight_online','moonlight_menu'}).issubset({r[0] for r in c.fetchall()}),'Incomplete upgrade')
+        with psycopg2.connect(dbname=DB) as db, db.cursor() as c:
+            c.execute("SELECT (SELECT count(*) FROM moonlight_history), (SELECT count(*) FROM restaurant_table), (SELECT count(*) FROM hr_employee), (SELECT count(*) FROM pos_order)")
+            check(c.fetchone()==(85781,96,7,5),'Rehearsal counts changed')
+            print('Rehearsal startup verified',flush=True)
         (folder/'upgraded').touch()
     os.execvp('odoo',args)
 

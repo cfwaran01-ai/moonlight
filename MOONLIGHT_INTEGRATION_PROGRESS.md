@@ -20,3 +20,5 @@ Connected Sahal test 50470772873 passed with synthetic merchant data. Complete t
 - [ ] Verify backups and obtain owner approval before switching traffic.
 
 See [restore and rollback](deployment/README.md).
+
+- [x] Codespaces internal-only rehearsal using 6d57fad. Verified 1,431 stored files with zero checksum mismatches, 162 product images, 85,781 history rows, 96 tables, 7 employees and 5 orders after upgrade. All eight modules installed. Login GET 200 and unauthenticated POS 4 GET 303. No authenticated test yet. Native journal entries and stock moves were both empty in the source.
