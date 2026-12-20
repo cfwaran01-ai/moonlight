@@ -36,8 +36,33 @@ def configure(env):
     env.cr.commit()
 
 
+def audit(env):
+    import requests
+    from hashlib import sha256
+    token = 'Bearer ' + os.environ['ML_MENU_TOKEN']
+    match = sha256(token.encode()).hexdigest() == os.getenv('ML_EXPECTED_DIGEST')
+    print('Bridge audit: credential matches verifier', match, flush=True)
+    for path in ('/api/menu', '/api/integration/catalog'):
+        try:
+            # An empty snapshot is invalid. A 400 confirms the credential passed.
+            res = requests.request('PUT' if 'integration' in path else 'GET', ORIGIN+path, json={} if 'integration' in path else None, headers={'Authorization':token} if 'integration' in path else {},
+                               allow_redirects=False, timeout=8)
+            print('Bridge audit:',path,res.status_code,'JSON',res.headers.get('Content-Type','').startswith('application/json'),
+                  'Worker denied',res.text.strip()=='{"error":"Access denied"}',
+                  'edge',bool(res.headers.get('CF-Ray')), 'challenge', bool(res.headers.get('cf-mitigated')),
+                  'edge code',res.text.strip() if res.text.strip().startswith('error code:') and len(res.text)<20 else '-', flush=True)
+        except requests.RequestException as exc:
+            print('Bridge audit:',type(exc).__name__,flush=True)
+    cfg = env['pos.config'].browse(4)
+    print('Bridge audit: configured Sahal methods',len(env['moonlight.online']._methods(cfg)),
+          'verifiers',len(env.ref('moonlight_menu.settings').verifier_ids),
+          'open sessions',env['pos.session'].search_count([('config_id','=',4),('state','=','opened')]),flush=True)
+
+
 def run(env):
     configure(env)
+    audit(env)
+    last_pending = None
     due = 0
     while True:
         try:
@@ -56,6 +81,11 @@ def run(env):
                 env.cr.execute('SELECT pg_try_advisory_xact_lock(70812501)')
                 if env.cr.fetchone()[0]:
                     env['moonlight.online']._exchange()
+                    if not menu.exchange_error:
+                        pending=env['moonlight.online'].search_count([('status','=','pending')])
+                        if pending != last_pending:
+                            print('Bridge audit: register 4 pending', pending,flush=True)
+                            last_pending=pending
             env.cr.commit()
         except Exception as exc:
             env.cr.rollback()
