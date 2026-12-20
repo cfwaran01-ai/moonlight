@@ -6,6 +6,7 @@ assert host.startswith('ml-rehearse-') and host.endswith('-web') and host.replac
 url='http://'+host+':8069'
 with sync_playwright() as pw:
     browser=pw.chromium.launch()
+    failed=[]
     for w,h in [(1280,800),(820,1180),(390,844)]:
         page=browser.new_page(viewport={'width':w,'height':h})
         try:
@@ -22,7 +23,9 @@ with sync_playwright() as pw:
             unlock.or_(pin).or_(button).first.wait_for(timeout=50000)
             if unlock.is_visible():
                 unlock.click()
+            pin.wait_for(timeout=12000)
             if pin.is_visible():
+                pin.click()
                 pin.press_sequentially(os.environ['QA_PIN'],delay=170)
                 page.wait_for_timeout(350)
                 pin.press('Enter')
@@ -31,8 +34,10 @@ with sync_playwright() as pw:
             page.get_by_text('No pending orders',exact=True).wait_for(timeout=12000)
             print('POS_INBOX_OK',w,flush=True)
         except Exception as exc:
+            failed.append(w)
             print('QA_FAIL',w,type(exc).__name__,page.url.split('?')[0],flush=True)
             print('CONTROLS',[(c,page.locator(c).count()) for c in ['.open-register-btn','.navbar-menu','.modal','.o_error_dialog','.floor-screen']],flush=True)
         finally:
             page.close()
     browser.close()
+    assert not failed, failed
