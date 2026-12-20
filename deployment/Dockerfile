@@ -1,6 +1,7 @@
 FROM odoo:19.0 AS payment_checks
 USER root
-RUN apt-get update && apt-get install -y --no-install-recommends postgresql-16
+# Use only server binaries. The Odoo image pins a newer PostgreSQL client.
+RUN cd /tmp && apt-get update && apt-get download postgresql-16 && dpkg-deb -x postgresql-16_*.deb / && /usr/lib/postgresql/16/bin/postgres --version
 COPY --chown=root:root addons/ /mnt/extra-addons/
 COPY deployment/test_payments.sh /tmp/test_payments.sh
 USER odoo
