@@ -31,28 +31,31 @@ def configure(env):
         lambda m: 'sahal' in m.name.lower() and m.type == 'bank' and not m.split_transactions)
     if len(methods) == 1 and not menu.sahal_id:
         vals['sahal_id'] = methods.id
+    if os.getenv('ML_STAGING_VERIFIERS') == 'all-register-4':
+        employees = env['hr.employee'].search([
+            ('active', '=', True), ('company_id', '=', register.company_id.id)])
+        # The POS also checks the session, employee domain and PIN at decision time.
+        employees = employees & env['hr.employee'].search(register._employee_domain(env.uid))
+        employees -= register.minimal_employee_ids
+        if employees != menu.verifier_ids:
+            vals['verifier_ids'] = [(6, 0, employees.ids)]
     if vals:
         menu.write(vals)
     env.cr.commit()
 
 
+def compare(menu, remote):
+    source = menu._snapshot()
+    products = {str(i['id']):(i['name'], i['price']) for i in source['items']}
+    categories = [(c['id'],c['name'],c['parent'],c['sequence']) for c in source['categories']]
+    if (len(products) != len(remote['items']) or
+        products != {i['id']:(i['name'],i['price']) for i in remote['items']} or
+        sorted(categories) != sorted((c['id'],c['name'],c['parent'],c['sequence']) for c in remote['categories'])):
+        raise ValueError('Catalog mismatch')
+    return len(products),len(categories),sum(bool(i['image']) for i in remote['items'])
+
+
 def audit(env):
-    import requests
-    from hashlib import sha256
-    token = 'Bearer ' + os.environ['ML_MENU_TOKEN']
-    match = sha256(token.encode()).hexdigest() == os.getenv('ML_EXPECTED_DIGEST')
-    print('Bridge audit: credential matches verifier', match, flush=True)
-    for path in ('/api/menu', '/api/integration/catalog'):
-        try:
-            # An empty snapshot is invalid. A 400 confirms the credential passed.
-            res = requests.request('PUT' if 'integration' in path else 'GET', ORIGIN+path, json={} if 'integration' in path else None, headers={'Authorization':token} if 'integration' in path else {},
-                               allow_redirects=False, timeout=8)
-            print('Bridge audit:',path,res.status_code,'JSON',res.headers.get('Content-Type','').startswith('application/json'),
-                  'Worker denied',res.text.strip()=='{"error":"Access denied"}',
-                  'edge',bool(res.headers.get('CF-Ray')), 'challenge', bool(res.headers.get('cf-mitigated')),
-                  'edge code',res.text.strip() if res.text.strip().startswith('error code:') and len(res.text)<20 else '-', flush=True)
-        except requests.RequestException as exc:
-            print('Bridge audit:',type(exc).__name__,flush=True)
     cfg = env['pos.config'].browse(4)
     print('Bridge audit: configured Sahal methods',len(env['moonlight.online']._methods(cfg)),
           'verifiers',len(env.ref('moonlight_menu.settings').verifier_ids),
@@ -77,6 +80,11 @@ def run(env):
                     print('Test catalog:', result, flush=True)
                     triggers.unlink()
                     env.cr.commit()
+                    if result.startswith('Published'):
+                        import requests
+                        response = requests.get(ORIGIN+'/api/menu',timeout=10,allow_redirects=False)
+                        response.raise_for_status()
+                        print('Bridge audit: matched products/categories/images',compare(menu,response.json()),flush=True)
                     due = time.monotonic() + (300 if result.startswith('Published') else 60)
                 env.cr.execute('SELECT pg_try_advisory_xact_lock(70812501)')
                 if env.cr.fetchone()[0]:

@@ -29,3 +29,12 @@ class PrivateBridge(unittest.TestCase):
         menu.register_id=MagicMock()
         with self.assertRaises(RuntimeError):
             bridge.configure(env)
+
+    def test_comparison(self):
+        menu=MagicMock()
+        menu._snapshot.return_value=dict(items=[dict(id=1,name='Tea',price=1)],categories=[])
+        data=dict(items=[dict(id='1',name='Tea',price=1,image='photo')],categories=[])
+        self.assertEqual(bridge.compare(menu,data),(1,0,1))
+        data['items'][0]['price']=2
+        with self.assertRaises(ValueError):
+            bridge.compare(menu,data)
