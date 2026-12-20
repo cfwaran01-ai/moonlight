@@ -36,3 +36,9 @@ See [restore and rollback](deployment/README.md).
 ### Rollback
 
 Pause the private bridge by disabling ML_PRIVATE_STAGING_SYNC and redeploying the private service. Keep upload and bootstrap disabled. Retain the PostgreSQL and filestore volumes as a pair. Restore the previous private service source at 417cb6f if required. Back up D1 before changes and retain pending rows. Revert the Worker to the last verified staging version with its matching verifier. Never point the test database at the live Worker. Keep CHECK_RESTORED_COPY enabled during read-only migration verification and retire the fixed baseline check before legitimate POS transactions change record counts.
+
+## POS idle artwork · 2026-12-20
+
+- [x] Use the supplied full-color Moonlight Café photo with moving steam and a reduced-motion setting. Keep native idle, wake and clock behavior.
+- [x] Verify identical decoded pixels after removing photo metadata. Run Python and client regression suites.
+- [ ] Check idle and wake on a physical register before production rollout.
