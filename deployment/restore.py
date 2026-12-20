@@ -145,7 +145,7 @@ def main():
                 c.execute("SELECT count(*) FROM pg_tables WHERE schemaname='public'")
                 check(c.fetchone()[0]==0,'Refusing nonempty destination')
                 conn.commit()
-                subprocess.run(['pg_restore','--single-transaction','--no-owner','--no-acl',
+                subprocess.run(['/usr/lib/postgresql/16/bin/pg_restore','--no-comments','--single-transaction','--no-owner','--no-acl',
                                 '--exit-on-error','-d',DB,str(folder/'db.dump')],check=True)
             if not (folder/'verified').exists():
                 verify(c)
