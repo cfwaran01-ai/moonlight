@@ -189,6 +189,25 @@ def main():
             check(c.fetchone()[0]==162,'Product image count after restart')
             c.execute("SELECT module_pos_hr,module_pos_restaurant,active FROM pos_config WHERE id=4")
             print('Restart verification passed, attachments:',len(rows),'register 4 HR/restaurant/active:',c.fetchone(),flush=True)
+    if os.getenv('ML_PRIVATE_STAGING_SYNC') == 'yes':
+        from menu_bridge import validate
+        validate(DB)
+        # No general cron workers on restored data. Supervise just the menu loop.
+        import signal
+        with open('/usr/local/bin/menu_bridge.py') as script:
+            server = subprocess.Popen(args)
+            bridge = subprocess.Popen(['odoo','shell',*args[1:],'--no-http'],stdin=script)
+            def stop(*_):
+                for child in (bridge, server):
+                    if child.poll() is None:
+                        child.terminate()
+            signal.signal(signal.SIGTERM, stop)
+            try:
+                while server.poll() is None and bridge.poll() is None:
+                    time.sleep(2)
+            finally:
+                stop()
+            raise SystemExit(1)
     os.execvp('odoo',args)
 
 

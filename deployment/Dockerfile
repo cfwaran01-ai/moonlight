@@ -1,6 +1,7 @@
 FROM odoo:19.0
 COPY --chown=root:root addons/ /mnt/extra-addons/
 COPY deployment/restore.py /usr/local/bin/restore.py
+COPY deployment/menu_bridge.py /usr/local/bin/menu_bridge.py
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client-16 && rm -rf /var/lib/apt/lists/*
 RUN python3 -m py_compile /usr/local/bin/restore.py && /usr/lib/postgresql/16/bin/pg_restore --version
