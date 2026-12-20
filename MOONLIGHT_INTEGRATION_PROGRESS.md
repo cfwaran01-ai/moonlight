@@ -22,3 +22,17 @@ Connected Sahal test 50470772873 passed with synthetic merchant data. Complete t
 See [restore and rollback](deployment/README.md).
 
 - [x] Codespaces internal-only rehearsal using 6d57fad. Verified 1,431 stored files with zero checksum mismatches, 162 product images, 85,781 history rows, 96 tables, 7 employees and 5 orders after upgrade. All eight modules installed. Login GET 200 and unauthenticated POS 4 GET 303. No authenticated test yet. Native journal entries and stock moves were both empty in the source.
+
+## 2026-12-20 • Connected staging verification
+
+- [x] Isolated Cloudflare Worker https://moonlightcafe-menu-test.cfwaran01.workers.dev and D1 moonlight-menu-test. Verified five tables and three indexes. Deployment restricted to staging/railway-menu. No live account changes.
+- [x] Railway moonlight-restore running private commit 3550daf on staging/private-menu-bridge. Original private volume and database retained. No public login. Restart verified 1,431 file-backed attachments.
+- [x] Odoo matched 157 product IDs, names and prices, and 15 category IDs, names, parents and sequences. 117 product image mappings. Review remaining 40 placeholders and category exclusions before launch.
+- [x] Search, cart and Takeaway fallback on deployed menu. Two Somali teas at $1.20 each. One unpaid test receipt pending. Odoo register 4 pending count changed from zero to one. No receipt was verified and no order accepted.
+- [x] One configured Sahal payment method and three eligible employee verifiers under existing register permissions. No employee PINs or real payments used.
+- [ ] Confirm staff login, POS notification and order identity on screen. Verify authorized decisions, inventory, kitchen devices and accounting before release. Confirm isolated staff backend and custom photo edits.
+- [ ] Obtain separate production approval. This test deployment must never receive live payments.
+
+### Rollback
+
+Pause the private bridge by disabling ML_PRIVATE_STAGING_SYNC and redeploying the private service. Keep upload and bootstrap disabled. Retain the PostgreSQL and filestore volumes as a pair. Restore the previous private service source at 417cb6f if required. Back up D1 before changes and retain pending rows. Revert the Worker to the last verified staging version with its matching verifier. Never point the test database at the live Worker. Keep CHECK_RESTORED_COPY enabled during read-only migration verification and retire the fixed baseline check before legitimate POS transactions change record counts.
