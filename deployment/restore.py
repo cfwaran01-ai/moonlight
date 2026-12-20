@@ -192,6 +192,13 @@ def main():
     if os.getenv('ML_PRIVATE_STAGING_SYNC') == 'yes':
         from menu_bridge import validate
         validate(DB)
+        # Refresh the settings and queue views once on the restored staging copy.
+        with psycopg2.connect(dbname=DB) as db, db.cursor() as cursor:
+            cursor.execute("SELECT latest_version FROM ir_module_module WHERE name='moonlight_online' AND state='installed'")
+            version = cursor.fetchone()
+        if version == ('19.0.1.0.0',):
+            subprocess.run(args + ['--no-http', '--stop-after-init', '--without-demo=all',
+                                   '-u', 'moonlight_online'], check=True)
         # No general cron workers on restored data. Supervise just the menu loop.
         import signal
         with open('/usr/local/bin/menu_bridge.py') as script:

@@ -1,5 +1,5 @@
 import secrets
-from odoo import Command
+from odoo import Command, fields
 from odoo.tests import tagged
 from odoo.exceptions import AccessError, UserError
 from odoo.addons.point_of_sale.tests.common import TestPoSCommon
@@ -67,24 +67,40 @@ class TestOnline(TestPoSCommon):
     def test_sahal(self):
         row = self._new('C','takeaway')
         self.menu.sahal_id=self.bank_pm1
-        payment=dict(verified=True,method=self.bank_pm1.id,amount='4.00',reference='TEST01')
-        def pay(body,ref='C'):
-            return self.queue.decide(self.pos_session.id,ref,self.staff.id,self.pin,True,False,body)
+        payment = dict(method=self.bank_pm1.id, amount='4.00')
+        def pay(body, ref='C', employee=None):
+            return self.queue.pay_takeaway(self.pos_session.id, ref, employee or self.staff.id, body)
         with self.assertRaises(AccessError), self.cr.savepoint():
-            pay(payment)
-        self.menu.verifier_ids=self.staff
-        for invalid in (None,dict(payment,amount='4.01'),dict(payment,verified=False),dict(payment,method=-1)):
+            pay(payment, employee=-1)
+        with self.assertRaises(AccessError), self.cr.savepoint():
+            pay(payment, 'A')
+        for invalid in (None, {}, dict(payment, method=-1), dict(payment, method=True),
+                        *(dict(payment, amount=x) for x in ('4.01','3.99','0','NaN','Infinity','bad'))):
             with self.assertRaises(UserError), self.cr.savepoint():
                 pay(invalid)
         self.assertFalse(row.order_id)
+        self.assertEqual(row.status, 'pending')
+        self.staff.sudo().pin = False
         paid = self.env['pos.order'].browse(pay(payment))
-        self.assertEqual(paid.state,'paid')
+        self.assertEqual(paid.state, 'paid')
         self.assertFalse(paid.table_id)
-        self.assertEqual(paid.payment_ids,row.payment_id)
-        self.assertEqual(row.payment_id.amount,4)
-        self.assertEqual(row.verified_by,self.staff)
-        self.assertTrue(row.verified_at)
-        self._new('D','takeaway')
-        for ref in ('C','D'):
-            with self.assertRaises(UserError), self.cr.savepoint():
-                pay(payment,ref)
+        self.assertEqual(paid.payment_ids, row.payment_id)
+        self.assertEqual(row.payment_id.amount, 4)
+        self.assertEqual(row.payment_id.payment_method_id, self.bank_pm1)
+        self.assertEqual(row.employee_id, self.staff)
+        self.assertFalse(row.transaction_ref or row.verified_by or row.verified_at)
+        with self.assertRaises(UserError), self.cr.savepoint():
+            pay(payment)
+        self.assertEqual(len(paid.payment_ids), 1)
+        self._new('D', 'takeaway')
+        self.assertNotEqual(pay(payment, 'D'), paid.id)
+
+    def test_regular_sahal(self):
+        self.bank_pm1.sudo().name = 'Sahal'
+        order = self.env['pos.order'].browse(self._decide('A'))
+        order.add_payment(dict(pos_order_id=order.id, payment_method_id=self.bank_pm1.id,
+                               amount=order.amount_total, payment_date=fields.Datetime.now()))
+        order._process_saved_order(False)
+        self.assertEqual(order.state, 'paid')
+        self.assertEqual(order.payment_ids.payment_method_id, self.bank_pm1)
+        self.assertEqual(order.amount_paid, 4)

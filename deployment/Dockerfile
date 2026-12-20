@@ -1,4 +1,13 @@
+FROM odoo:19.0 AS payment_checks
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends postgresql-16
+COPY --chown=root:root addons/ /mnt/extra-addons/
+COPY deployment/test_payments.sh /tmp/test_payments.sh
+USER odoo
+RUN sh /tmp/test_payments.sh && touch /tmp/payments-passed
+
 FROM odoo:19.0
+COPY --from=payment_checks /tmp/payments-passed /usr/local/share/payments-passed
 COPY --chown=root:root addons/ /mnt/extra-addons/
 COPY deployment/restore.py /usr/local/bin/restore.py
 COPY deployment/menu_bridge.py /usr/local/bin/menu_bridge.py

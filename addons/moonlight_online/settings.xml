@@ -5,7 +5,6 @@
     <field name="arch" type="xml">
       <field name="enabled" position="after">
         <field name="sahal_id" options="{'no_create':True}"/>
-        <field name="verifier_ids" widget="many2many_tags" options="{'no_create':True}"/>
         <field name="last_exchange"/><field name="exchange_error"/>
         <field name="register_id" options="{'no_create':True}"/>
       </field>
@@ -14,6 +13,19 @@
   <record id="access" model="ir.model.access">
     <field name="name">Online audit</field><field name="model_id" ref="model_moonlight_online"/>
     <field name="group_id" ref="base.group_system"/><field name="perm_read" eval="True"/>
+  </record>
+  <record id="online_order_form" model="ir.ui.view">
+    <field name="name">moonlight.online.form</field>
+    <field name="model">moonlight.online</field>
+    <field name="arch" type="xml">
+      <form create="0" edit="0" delete="0">
+        <group>
+          <field name="reference"/><field name="status"/><field name="employee_id"/>
+          <field name="decided"/><field name="order_id"/><field name="payment_id"/>
+          <field name="acknowledged"/><field name="payload"/>
+        </group>
+      </form>
+    </field>
   </record>
   <record id="audit" model="ir.actions.act_window">
     <field name="name">Online Order Queue</field><field name="res_model">moonlight.online</field>

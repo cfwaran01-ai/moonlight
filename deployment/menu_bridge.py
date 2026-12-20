@@ -31,14 +31,6 @@ def configure(env):
         lambda m: 'sahal' in m.name.lower() and m.type == 'bank' and not m.split_transactions)
     if len(methods) == 1 and not menu.sahal_id:
         vals['sahal_id'] = methods.id
-    if os.getenv('ML_STAGING_VERIFIERS') == 'all-register-4':
-        employees = env['hr.employee'].search([
-            ('active', '=', True), ('company_id', '=', register.company_id.id)])
-        # The POS also checks the session, employee domain and PIN at decision time.
-        employees = employees & env['hr.employee'].search(register._employee_domain(env.uid))
-        employees -= register.minimal_employee_ids
-        if employees != menu.verifier_ids:
-            vals['verifier_ids'] = [(6, 0, employees.ids)]
     if vals:
         menu.write(vals)
     env.cr.commit()
@@ -58,7 +50,6 @@ def compare(menu, remote):
 def audit(env):
     cfg = env['pos.config'].browse(4)
     print('Bridge audit: configured Sahal methods',len(env['moonlight.online']._methods(cfg)),
-          'verifiers',len(env.ref('moonlight_menu.settings').verifier_ids),
           'open sessions',env['pos.session'].search_count([('config_id','=',4),('state','=','opened')]),flush=True)
 
 

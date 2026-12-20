@@ -9,7 +9,7 @@
     <div class="d-flex justify-content-between"><h3>Online Orders</h3><button class="btn btn-secondary" t-on-click="() => this.ml.open = false">Close</button></div>
     <p t-if="ml.error" t-esc="ml.error" class="text-danger"/>
     <p t-if="!ml.orders.length and !ml.error">No pending orders</p>
-    <form class="border rounded p-3 my-2" t-foreach="ml.orders" t-as="o" t-key="o.id" t-on-submit.prevent="(ev) => this.decideOnline(ev,o,true)">
+    <form class="border rounded p-3 my-2" t-foreach="ml.orders" t-as="o" t-key="o.id" t-on-submit.prevent="(ev) => this.decideOnline(ev,o,ml.rejecting !== o.id)">
       <strong t-esc="o.id"/> · <t t-esc="onlineTime(o.created)"/>
       <p><t t-esc="o.mode==='dine'?'Dine-in':'Takeaway'"/> · <t t-esc="o.name"/> <t t-esc="o.mobile"/></p>
       <div t-foreach="o.items" t-as="line" t-key="line.id"><t t-esc="line.quantity"/> × <t t-esc="line.name"/> · $<t t-esc="(line.cents/100).toFixed(2)"/></div>
@@ -18,19 +18,25 @@
         <option value="">Select available table</option>
         <option t-foreach="ml.tables" t-as="table" t-key="table.id" t-att-value="table.id" t-esc="table.name"/>
       </select>
-      <div t-else="">
-       <p>Sahal payment unverified</p>
+      <div t-elif="ml.rejecting !== o.id">
+       <label>Payment method</label>
        <select class="form-select" name="method">
         <option value="">Choose payment method</option>
         <option t-foreach="ml.methods" t-as="method" t-key="method.id" t-att-value="method.id" t-esc="method.name"/>
        </select>
-       <input class="form-control my-2" name="amount" type="text" inputmode="decimal" placeholder="Amount received (USD)"/>
-       <input class="form-control my-2" name="reference" maxlength="80" placeholder="Sahal transaction reference (optional)"/>
-       <label><input type="checkbox" name="verified"/> I checked the merchant receipt and amount</label>
+       <p class="my-2">Amount due <strong>$<t t-esc="(o.total/100).toFixed(2)"/></strong></p>
       </div>
-      <input class="form-control my-2" name="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Employee PIN" required="required"/>
-      <button type="submit" class="btn btn-primary" t-att-disabled="ml.busy">Accept</button>
-      <button type="button" class="btn btn-danger ms-2" t-att-disabled="ml.busy" t-on-click="(ev) => this.decideOnline(ev,o,false)">Reject</button>
+      <input t-if="o.mode==='dine' or ml.rejecting === o.id" class="form-control my-2" name="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Employee PIN" required="required"/>
+      <t t-if="ml.rejecting === o.id">
+       <button type="submit" class="btn btn-danger" t-att-disabled="ml.busy">Confirm rejection</button>
+       <button type="button" class="btn btn-secondary ms-2" t-on-click="() => this.ml.rejecting = null">Cancel</button>
+      </t>
+      <t t-else="">
+       <button type="submit" class="btn btn-primary" t-att-disabled="ml.busy">
+        <t t-esc="o.mode==='takeaway' ? 'Confirm payment' : 'Accept'"/>
+       </button>
+       <button type="button" class="btn btn-danger ms-2" t-att-disabled="ml.busy" t-on-click="(ev) => o.mode==='takeaway' ? this.ml.rejecting = o.id : this.decideOnline(ev,o,false)">Reject</button>
+      </t>
     </form>
    </div>
   </xpath>

@@ -21,6 +21,8 @@ session.set_opening_control(0,None)
 env.ref('moonlight_menu.settings').write(dict(register_id=cfg.id,enabled=True))
 env['moonlight.online'].create(dict(reference='ML-BROWSER',payload=dict(id='ML-BROWSER',created=1700000000000,
     mode='dine',mobile='',name='Test Customer',total=400,items=[dict(id=1,name='Tea CI',quantity=2,cents=200)])))
+env['moonlight.online'].create(dict(reference='ML-TAKEAWAY',payload=dict(id='ML-TAKEAWAY',created=1700000000000,
+    mode='takeaway',mobile='0000000000',name='Test Customer',total=405,items=[dict(id=1,name='Tea CI',quantity=1,cents=405)])))
 env.cr.commit()
 print('REGISTER',cfg.id)
 """
@@ -53,8 +55,17 @@ with sync_playwright() as p:
         assert 'ML-BROWSER' in popup.inner_text()
         assert 'Tea CI' in popup.inner_text()
         assert popup.locator('select[name=table]').count()==1
-        popup.locator('[name=pin]').fill(os.environ['ML_CI_CODE'])
-        popup.get_by_text('Reject',exact=True).click()
+        takeaway=popup.locator('form').filter(has_text='ML-TAKEAWAY')
+        assert 'Amount due $4.05' in takeaway.inner_text()
+        assert takeaway.locator('input').count()==0
+        assert takeaway.get_by_text('Confirm payment').is_visible()
+        dine=popup.locator('form').filter(has_text='ML-BROWSER')
+        dine.locator('[name=pin]').fill(os.environ['ML_CI_CODE'])
+        dine.get_by_text('Reject',exact=True).click()
+        dine.wait_for(state='detached')
+        takeaway.get_by_text('Reject',exact=True).click()
+        takeaway.locator('[name=pin]').fill(os.environ['ML_CI_CODE'])
+        takeaway.get_by_text('Confirm rejection',exact=True).click()
         popup.get_by_text('No pending orders').wait_for(timeout=15000)
         print('ONLINE_BROWSER_OK')
     except Exception:

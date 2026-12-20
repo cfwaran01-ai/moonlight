@@ -42,3 +42,10 @@ Pause the private bridge by disabling ML_PRIVATE_STAGING_SYNC and redeploying th
 - [x] Use the supplied full-color Moonlight Café photo with moving steam and a reduced-motion setting. Keep native idle, wake and clock behavior.
 - [x] Verify identical decoded pixels after removing photo metadata. Run Python and client regression suites.
 - [ ] Check idle and wake on a physical register before production rollout.
+
+## Standard Sahal checkout · 2026-12-20
+
+- [x] Keep regular checkout native. Takeaway uses the configured method, a displayed total and one confirmation. No receipt fields, verifier list or payment PIN.
+- [x] Preserve existing payment records and legacy audit columns. Keep register, employee, amount, stock and order checks. Retain authorization for rejection, dine-in and credit.
+- [x] Add double-click and payment payload tests plus disposable PostgreSQL/Odoo tests before the staging image can ship.
+- [ ] Production requires approval, backup, module upgrade of moonlight_online and reload of POS clients. Roll back code and upgrade the previous module views together. Never replay a posted payment.
