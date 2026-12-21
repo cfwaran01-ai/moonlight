@@ -153,6 +153,8 @@ def main():
                 verify(c)
                 (folder/'verified').touch()
     conn.close()
+    from parity_backup import backup
+    backup(ROOT, DB, FILES)
     with tempfile.NamedTemporaryFile(mode='w',delete=False) as config:
         print('[options]',file=config)
         for k,v in [('admin_passwd','ODOO_MASTER_PASSWORD'),('db_host','PGHOST'),
