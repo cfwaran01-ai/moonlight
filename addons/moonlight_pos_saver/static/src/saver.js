@@ -8,6 +8,6 @@ patch(SaverScreen.prototype, {
         this.pos = usePos();
     },
     get moonlightSaverLogo() {
-        return "/moonlight_pos_saver/static/src/brand.jpg";
+        return "/moonlight_pos_saver/static/src/coffee-glow.jpg";
     },
 });

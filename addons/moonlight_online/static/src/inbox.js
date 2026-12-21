@@ -6,7 +6,7 @@ import { useState, onMounted, onWillUnmount } from "@odoo/owl";
 patch(Navbar.prototype, {
     setup() {
         super.setup(...arguments);
-        this.ml = useState({orders: [], tables: [], methods: [], open: false, error: "", busy: false});
+        this.ml = useState({orders: [], tables: [], methods: [], open: false, error: "", busy: false, rejecting: null});
         const enableSound = () => {
             if (window.AudioContext) {
                 this.mlAudio ??= new AudioContext();
@@ -59,18 +59,21 @@ patch(Navbar.prototype, {
         if (this.ml.busy || !form.reportValidity()) return;
         const values = new FormData(form);
         const table = accept && item.mode === "dine" ? Number(values.get("table")) : false;
-        const payment = accept && item.mode === "takeaway" ? {
-            amount: values.get("amount"), method: Number(values.get("method")),
-            verified: values.get("verified") === "on", reference: values.get("reference"),
-        } : null;
+        const paying = accept && item.mode === "takeaway";
+        const cashier = this.pos.getCashier();
+        if (!cashier) return;
         if (accept && item.mode === "dine" && !table) return window.alert("Choose a table.");
-        if (payment && (!payment.method || !payment.verified || !payment.amount))
-            return window.alert("Verify the actual Sahal receipt first.");
+        const method = Number(values.get("method"));
+        if (paying && !method) return window.alert("Choose a payment method.");
+        const args = [this.pos.session.id, item.id, cashier.id];
+        if (paying) {
+            args.push({method, amount: (item.total / 100).toFixed(2)});
+        } else {
+            args.push(values.get("pin"), accept, table);
+        }
         this.ml.busy = true;
         try {
-            const id = await this.pos.data.orm.call("moonlight.online", "decide", [
-                this.pos.session.id, item.id, this.pos.getCashier().id, values.get("pin"), accept, table, payment,
-            ]);
+            const id = await this.pos.data.orm.call("moonlight.online", paying ? "pay_takeaway" : "decide", args);
             if (id?.error) return window.alert(id.error);
             this.ml.orders = this.ml.orders.filter(o => o.id !== item.id);
             if (id && table) await this.pos.data.loadServerOrders([["id", "=", id]]);
@@ -78,6 +81,7 @@ patch(Navbar.prototype, {
             window.alert(e.data?.message || "Check the order status before retrying.");
         } finally {
             form.reset();
+            this.ml.rejecting = null;
             this.ml.busy = false;
             this.refreshOnline();
         }

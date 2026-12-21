@@ -1,6 +1,6 @@
 /* Native SaverScreen still owns the clock, idle timer and unlock events. */
 .moonlight-saver.login-overlay {
-    background: #030100 !important;
+    background: #000 !important;
     color: #fff3dd !important;
     overflow: hidden;
     isolation: isolate;
@@ -22,13 +22,11 @@
 .moonlight-saver-logo {
     display: block;
     position: relative;
-    z-index: 2;
+    z-index: 0;
     height: auto;
-    width: min(86vw, 94vh, 1080px);
-    clip-path: polygon(0 0,100% 0,100% 81%,84% 81%,84% 100%,0 100%);
+    width: min(94vw, 102vh, 1440px);
     object-fit: contain;
-    filter: url("#moonlight-white-ink") sepia(.48) saturate(1.65)
-        drop-shadow(0 0 5px #ffc07466) drop-shadow(0 3px 12px #160800aa);
+    mask-image: linear-gradient(transparent, black 3.5%, black 95%, transparent); 
     user-select: none;
 }
 /* Keep the broad upper cloud and the narrower rising plumes moving independently. */
@@ -39,6 +37,7 @@
     width: min(132vw, 158vh, 1920px);
     height: min(112vh, 112vw);
     background: url("/moonlight_pos_saver/static/src/steam.jpg") center / 100% 100% no-repeat;
+    z-index: 1;
     mix-blend-mode: screen;
     mask-image: radial-gradient(ellipse, black 34%, transparent 72%);
     transform: translate(-50%, -50%);
@@ -62,14 +61,14 @@
     transform-origin: left center;
 }
 @keyframes moonlight-cloud {
-    0%, 100% { transform: translate(-50%, -50%) scale(1.04); opacity: .82; }
-    36% { transform: translate(-47%, -54%) rotate(5deg) scale(1.14); opacity: .61; }
-    73% { transform: translate(-54%, -52%) rotate(-4deg) scale(1.1); opacity: .75; }
+    0%, 100% { transform: translate(-50%, -50%) scale(1.04); opacity: .48; }
+    36% { transform: translate(-47%, -54%) rotate(5deg) scale(1.14); opacity: .32; }
+    73% { transform: translate(-54%, -52%) rotate(-4deg) scale(1.1); opacity: .46; }
 }
 @keyframes moonlight-rise {
     0% { transform: translate(-53%, -16%) rotate(-14deg) scale(.68, .96); opacity: 0; }
-    23% { transform: translate(-47%, -34%) rotate(4deg) scale(.82, 1); opacity: .49; }
-    55% { transform: translate(-54%, -58%) rotate(12deg) scale(1.04, 1.12); opacity: .36; }
+    23% { transform: translate(-47%, -34%) rotate(4deg) scale(.82, 1); opacity: .38; }
+    55% { transform: translate(-54%, -58%) rotate(12deg) scale(1.04, 1.12); opacity: .29; }
     100% { transform: translate(-44%, -92%) rotate(-8deg) scale(1.38, 1.2); opacity: 0; }
 }
 @media (orientation: portrait) {
@@ -77,6 +76,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
     .moonlight-saver .moonlight-smoke { animation: none; }
-    .moonlight-smoke-one { opacity: .78; }
+    .moonlight-smoke-one { opacity: .36; }
     .moonlight-smoke-two, .moonlight-smoke-three { display: none; }
 }
