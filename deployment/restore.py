@@ -110,6 +110,104 @@ def verify(c):
     print('Original records verified',COUNTS,'filestore',len(rows),'history',c.fetchone()[0],flush=True)
 
 
+
+def recover_staging(bootstrap):
+    """One staging repair. Keep the old DB and all existing filestore objects."""
+    import psycopg2
+    import json
+    import shutil
+    from contextlib import closing
+    from menu_bridge import validate
+    from parity_backup import digest
+    validate(DB)
+    check(os.getenv("RAILWAY_SERVICE_NAME") == "moonlight-restore" and
+          os.getenv("RAILWAY_ENVIRONMENT_NAME") == "staging", "Wrong service")
+    saved = ROOT/'before-recovery-20261221'
+    prior = ROOT/'pre-parity-20261221'
+    with closing(psycopg2.connect(dbname=DB)) as conn, conn.cursor() as c:
+        c.execute("SELECT to_regclass('public.moonlight_menu'),to_regclass('public.pos_order')")
+        if c.fetchone() != (None, None):
+            print("Recovery skipped: staging no longer in expected failed state",flush=True)
+            return
+    check(bootstrap and ROOT.is_mount(), "Missing restore prerequisites")
+    for folder in [prior,saved]:
+        if folder == saved and not saved.exists():
+            with tempfile.TemporaryDirectory(dir=ROOT) as d:
+                tmp = Path(d)
+                dump, files = tmp/'database.dump', tmp/'files.tgz'
+                subprocess.run(['pg_dump','-Fc','-f',str(dump),DB],check=True)
+                subprocess.run(['pg_restore','-f','/dev/null',str(dump)],check=True)
+                with tarfile.open(files,'w:gz') as tar:
+                    tar.add(FILES,arcname=DB)
+                with tarfile.open(files) as tar:
+                    for obj in tar:
+                        if obj.isfile():
+                            check(hashlib.sha256(tar.extractfile(obj).read()).hexdigest() ==
+                                  digest(FILES.parent/obj.name), "Snapshot mismatch")
+                (tmp/'manifest.json').write_text(json.dumps({p.name:digest(p) for p in (files,dump)}))
+                tmp.rename(saved)
+        manifest = json.loads((folder/'manifest.json').read_text())
+        for name in ['database.dump','files.tgz']:
+            check(digest(folder/name) == manifest[name], 'Snapshot integrity failure')
+        print('Recovery verified',folder.name,[(folder/n).stat().st_size for n in ['database.dump','files.tgz']],flush=True)
+    with tarfile.open(prior/'files.tgz') as tar:
+        for obj in tar:
+            if obj.isdir():
+                continue
+            path = (FILES.parent/obj.name).resolve()
+            check(obj.isfile() and FILES.resolve() in path.parents,'Unsafe member')
+            data = tar.extractfile(obj).read()
+            if path.exists():
+                check(path.read_bytes()==data,'Conflicting file')
+            else:
+                path.parent.mkdir(parents=True,exist_ok=True)
+                with tempfile.NamedTemporaryFile(dir=path.parent) as tmp:
+                    tmp.write(data)
+                    tmp.flush()
+                    os.link(tmp.name,path)
+    def admin(name):
+        return psycopg2.connect(dbname=name,user='postgres',password=bootstrap)
+    candidate = 'ml_candidate_20261221'
+    with closing(admin('postgres')) as pg, pg.cursor() as c:
+        pg.autocommit=True
+        c.execute("SELECT count(*) FROM pg_database WHERE datname='ml_previous_20261221'")
+        check(c.fetchone()==(0,), 'Previous database protected')
+        c.execute('SELECT 1 FROM pg_database WHERE datname=%s',(candidate,))
+        if not c.fetchone():
+            c.execute('CREATE DATABASE ml_candidate_20261221 OWNER ml_restore TEMPLATE template0')
+        with closing(admin(candidate)) as init, init.cursor() as cur:
+            cur.execute("CREATE EXTENSION IF NOT EXISTS unaccent")
+            cur.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm")
+            init.commit()
+        with closing(psycopg2.connect(dbname=candidate)) as db, db.cursor() as cur:
+            cur.execute("SELECT to_regclass('public.ir_module_module')")
+            if not cur.fetchone()[0]:
+                subprocess.run(['pg_restore','--no-comments','--single-transaction','--no-owner','--no-acl',
+                                '--exit-on-error','-d',candidate,str(prior/'database.dump')],check=True)
+            cur.execute("SELECT name FROM ir_module_module WHERE state='installed'")
+            check((MODULES|{'point_of_sale','moonlight_menu','moonlight_online'}).issubset(
+                  {r[0] for r in cur.fetchall()}),'Missing backup modules')
+            for t in ('restaurant_table','restaurant_floor','hr_employee','moonlight_history','product_template'):
+                cur.execute('SELECT count(*) FROM '+t)
+                check(cur.fetchone()[0]==COUNTS[t],t+' count mismatch')
+            cur.execute('SELECT store_fname,checksum FROM ir_attachment WHERE store_fname IS NOT NULL')
+            refs=cur.fetchall()
+            for key,sha in refs:
+                path=(FILES/key).resolve()
+                check(FILES.resolve() in path.parents and path.is_file() and
+                      (not sha or hashlib.sha1(path.read_bytes()).hexdigest()==sha),'Invalid attachment')
+            print('Recovery checked tables floors employees history products and attachment refs',len(refs),flush=True)
+            cur.execute("SELECT setval('moonlight_menu_log_id_seq',GREATEST(last_value,1000000)) FROM moonlight_menu_log_id_seq")
+            db.commit()
+        c.execute("SELECT count(*) FROM pg_stat_activity WHERE datname IN ('moonlight_restore','ml_candidate_20261221')")
+        check(c.fetchone()==(0,), 'Staging database still in use')
+        pg.autocommit=False
+        c.execute('ALTER DATABASE moonlight_restore RENAME TO ml_previous_20261221')
+        c.execute('ALTER DATABASE ml_candidate_20261221 RENAME TO moonlight_restore')
+        pg.commit()
+        print('Recovery switched staging with previous DB retained',flush=True)
+
+
 def main():
     import psycopg2
     os.umask(0o077)
@@ -128,6 +226,7 @@ def main():
     receive(folder,spec)
     extract(folder/'files.tgz',FILES)
     bootstrap=os.environ.pop('RESTORE_BOOTSTRAP','')
+    recover_staging(bootstrap)
     if bootstrap:
         with psycopg2.connect(dbname=DB,user='postgres',password=bootstrap) as conn:
             with conn.cursor() as c:
