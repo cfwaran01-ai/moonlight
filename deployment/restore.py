@@ -201,6 +201,14 @@ def main():
         if version == ('19.0.1.0.0',):
             subprocess.run(args + ['--no-http', '--stop-after-init', '--without-demo=all',
                                    '-u', 'moonlight_online'], check=True)
+        with psycopg2.connect(dbname=DB) as db, db.cursor() as cursor:
+            cursor.execute("SELECT value FROM ir_config_parameter WHERE key='moonlight.parity.version'")
+            ready = cursor.fetchone()
+        if ready != ('1',):
+            subprocess.run(args + ['--no-http','--stop-after-init','--without-demo=all',
+                                   '-i','moonlight_workspace'],check=True)
+            with open('/usr/local/bin/parity.py') as script:
+                subprocess.run(['odoo','shell',*args[1:],'--no-http'],stdin=script,check=True)
         # No general cron workers on restored data. Supervise just the menu loop.
         import signal
         with open('/usr/local/bin/menu_bridge.py') as script:

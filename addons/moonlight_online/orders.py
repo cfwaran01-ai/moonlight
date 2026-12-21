@@ -195,6 +195,9 @@ class Online(models.Model):
         self.env.ref('moonlight_online.poll').sudo()._trigger()
         return row.order_id.id
 
+    def _online_preset(self, config, takeaway):
+        return config.default_preset_id.id if config.use_presets else False
+
     def _accept(self,session,employee,table_id,payment):
         data = self.payload
         takeaway = data['mode']=='takeaway'
@@ -222,6 +225,7 @@ class Online(models.Model):
         ref, tracking = config._get_next_order_refs()
         order = self.env['pos.order'].create(dict(session_id=session.id,company_id=session.company_id.id,
             employee_id=employee.id,user_id=self.env.uid,table_id=table_id or False,lines=lines,
+            preset_id=self._online_preset(config, takeaway),
             pos_reference=ref,tracking_number=tracking,uuid=str(uuid.uuid4()),
             pricelist_id=config.pricelist_id.id,amount_tax=0,amount_paid=0,amount_return=0,amount_total=0,
             state='draft',floating_order_name=('Takeaway ' if takeaway else 'Online ')+self.reference))

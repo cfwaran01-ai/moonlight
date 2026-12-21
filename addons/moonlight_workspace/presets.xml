@@ -1,0 +1,10 @@
+<odoo noupdate="1">
+    <record id="dine" model="pos.preset">
+        <field name="name">Dine-in</field>
+        <field name="identification">none</field>
+    </record>
+    <record id="takeaway" model="pos.preset">
+        <field name="name">Takeaway</field>
+        <field name="identification">none</field>
+    </record>
+</odoo>

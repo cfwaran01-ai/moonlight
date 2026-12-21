@@ -24,6 +24,9 @@ class TestOnline(TestPoSCommon):
         self.tea.write(dict(available_in_pos=True,pos_categ_ids=[Command.set(cat.ids)],taxes_id=[Command.clear()]))
         self.bank_pm1.sudo().name='Sahal'
         self.open_new_session()
+        self.workspace = hasattr(self.config, '_moonlight_setup')
+        if self.workspace:
+            self.config.sudo()._moonlight_setup()
         self.queue = self.env['moonlight.online'].with_company(self.company)
         self.row = self._new('A')
 
@@ -37,6 +40,8 @@ class TestOnline(TestPoSCommon):
     def test_dine(self):
         self.assertEqual(len(self.queue.inbox(self.pos_session.id)['orders']),1)
         order = self.env['pos.order'].browse(self._decide('A'))
+        if self.workspace:
+            self.assertEqual(order.preset_id, self.env.ref('moonlight_workspace.dine'))
         self.assertEqual(order.table_id,self.table)
         self.assertEqual(order.amount_total,4)
         self.assertEqual(order.state,'draft')
@@ -83,6 +88,8 @@ class TestOnline(TestPoSCommon):
         self.staff.sudo().pin = False
         paid = self.env['pos.order'].browse(pay(payment))
         self.assertEqual(paid.state, 'paid')
+        if self.workspace:
+            self.assertEqual(paid.preset_id, self.env.ref('moonlight_workspace.takeaway'))
         self.assertFalse(paid.table_id)
         self.assertEqual(paid.payment_ids, row.payment_id)
         self.assertEqual(row.payment_id.amount, 4)

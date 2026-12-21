@@ -1,0 +1,61 @@
+<templates xml:space="preserve">
+  <t t-name="moonlight_workspace.NavBar" t-inherit="web.NavBar" t-inherit-mode="extension">
+    <xpath expr="//t[@t-call='web.NavBar.AppsMenu']" position="replace">
+      <div t-if="!isScopedApp" class="o_navbar_apps_menu">
+        <button type="button" data-hotkey="h" title="Moonlight applications" aria-label="Moonlight applications"
+                t-on-click="openMoonlight" aria-haspopup="dialog">
+          <i class="oi oi-apps"/>
+        </button>
+      </div>
+      <t t-portal="'body'">
+        <dialog class="ml-launch" t-ref="mlDialog" aria-label="Moonlight Café applications">
+          <div class="ml-frame" t-att-class="{'ml-show-nav': launcher.sidebar}">
+            <aside>
+              <img class="ml-mark" src="/moonlight_pos_saver/static/src/coffee-glow.jpg" alt="Moonlight Café"/>
+              <nav t-if="currentApp" aria-label="Current application">
+                <h3 t-esc="currentApp.name"/>
+                <t t-foreach="currentAppSections" t-as="entry" t-key="entry.id">
+                  <t t-call="moonlight_workspace.Entry"/>
+                </t>
+              </nav>
+            </aside>
+            <main>
+              <header>
+                <button type="button" class="ml-toggle" aria-label="Application menus" t-att-aria-expanded="launcher.sidebar ? 'true' : 'false'" t-on-click="() => this.launcher.sidebar = !this.launcher.sidebar">
+                  <i class="fa fa-bars"/>
+                </button>
+                <label>
+                  <i class="fa fa-search"/>
+                  <input type="search" placeholder="Search applications" aria-label="Search applications"
+                         t-ref="mlSearch" t-model="launcher.query" t-on-keydown.enter.prevent="() => this.selectMoonlight(this.mlApps[0])"/>
+                </label>
+                <button type="button" aria-label="Close launcher" t-on-click="() => this.mlDialog.el.close()"><i class="fa fa-times"/></button>
+              </header>
+              <section>
+                <h2>Applications</h2>
+                <div class="ml-grid">
+                  <button t-foreach="mlApps" t-as="app" t-key="app.id" type="button"
+                          t-att-data-menu-xmlid="app.xmlid" t-on-click="() => this.selectMoonlight(app)">
+                    <img t-if="app.webIconData" t-att-src="app.webIconData" alt=""/>
+                    <b t-else="" t-esc="app.name.slice(0,1)"/>
+                    <span t-esc="app.name"/>
+                  </button>
+                </div>
+                <p t-if="!mlApps.length" role="status">No matching applications</p>
+              </section>
+            </main>
+          </div>
+        </dialog>
+      </t>
+    </xpath>
+  </t>
+  <t t-name="moonlight_workspace.Entry">
+    <details t-if="entry.childrenTree.length">
+      <summary t-esc="entry.name"/>
+      <t t-foreach="entry.childrenTree" t-as="child" t-key="child.id">
+        <t t-call="moonlight_workspace.Entry"><t t-set="entry" t-value="child"/></t>
+      </t>
+    </details>
+    <button t-else="" type="button" t-on-click="() => this.selectMoonlight(entry)" t-esc="entry.name"/>
+  </t>
+</templates>
