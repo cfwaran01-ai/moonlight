@@ -103,7 +103,6 @@ class TestOnline(TestPoSCommon):
         self.assertNotEqual(pay(payment, 'D'), paid.id)
 
     def test_regular_sahal(self):
-        self.bank_pm1.sudo().name = 'Sahal'
         order = self.env['pos.order'].browse(self._decide('A'))
         order.add_payment(dict(pos_order_id=order.id, payment_method_id=self.bank_pm1.id,
                                amount=order.amount_total, payment_date=fields.Datetime.now()))
