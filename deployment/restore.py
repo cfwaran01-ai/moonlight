@@ -182,8 +182,24 @@ def recover_staging(bootstrap):
         with closing(psycopg2.connect(dbname=candidate)) as db, db.cursor() as cur:
             cur.execute("SELECT to_regclass('public.ir_module_module')")
             if not cur.fetchone()[0]:
-                subprocess.run(['pg_restore','--no-comments','--single-transaction','--no-owner','--no-acl',
-                                '--exit-on-error','-d',candidate,str(prior/'database.dump')],check=True)
+                # The image dumps with a newer PostgreSQL client than the v16 server.
+                with tempfile.TemporaryDirectory(dir=ROOT) as staging:
+                    sql = Path(staging)/'restore.sql'
+                    subprocess.run(['pg_restore','--no-comments','--no-owner','--no-acl',
+                                    '-f',str(sql),str(prior/'database.dump')],check=True)
+                    contents = sql.read_bytes()
+                    line = b'SET transaction_timeout = 0;\n'
+                    check(contents.count(line)==1 and line in contents[:4096], 'Unexpected dump header')
+                    sql.write_bytes(contents.replace(line,b'',1))
+                    with tempfile.TemporaryFile() as err:
+                        result = subprocess.run(['psql','-X','-q','-1','-v','ON_ERROR_STOP=1',
+                            '-d',candidate,'-f',str(sql)],stdout=subprocess.DEVNULL,stderr=err)
+                        if result.returncode:
+                            err.seek(0)
+                            for msg in err:
+                                if b'ERROR:' in msg:
+                                    print(msg.decode(errors='replace').split('ERROR:')[1][:120],flush=True)
+                            raise RuntimeError('Candidate restore rolled back')
             cur.execute("SELECT name FROM ir_module_module WHERE state='installed'")
             check((MODULES|{'point_of_sale','moonlight_menu','moonlight_online'}).issubset(
                   {r[0] for r in cur.fetchall()}),'Missing backup modules')
