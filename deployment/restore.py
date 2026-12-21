@@ -208,7 +208,8 @@ def main():
             subprocess.run(args + ['--no-http','--stop-after-init','--without-demo=all',
                                    '-i','moonlight_workspace'],check=True)
             with open('/usr/local/bin/parity.py') as script:
-                subprocess.run(['odoo','shell',*args[1:],'--no-http'],stdin=script,check=True)
+                subprocess.run(['odoo','shell',*args[1:],'--no-http'],stdin=script,check=True,
+                               env=dict(os.environ, PYTHONPATH='/usr/local/bin'))
         # No general cron workers on restored data. Supervise just the menu loop.
         import signal
         with open('/usr/local/bin/menu_bridge.py') as script:
