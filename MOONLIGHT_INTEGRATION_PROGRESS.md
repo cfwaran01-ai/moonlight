@@ -49,3 +49,14 @@ Pause the private bridge by disabling ML_PRIVATE_STAGING_SYNC and redeploying th
 - [x] Preserve existing payment records and legacy audit columns. Keep register, employee, amount, stock and order checks. Retain authorization for rejection, dine-in and credit.
 - [x] Add double-click and payment payload tests plus disposable PostgreSQL/Odoo tests before the staging image can ship.
 - [ ] Production requires approval, backup, module upgrade of moonlight_online and reload of POS clients. Roll back code and upgrade the previous module views together. Never replay a posted payment.
+
+## Feature parity · 2026-12-21 · staging 4f626ca
+
+- [x] Back up the restored staging database and filestore before changes. Verify dump readability and attachment checksums. See [recovery notes](docs/feature-parity.md).
+- [x] Reproduce libsass incompatible px and % in finance.scss. Rebuild backend, print and POS bundles and check for CSS error markers.
+- [x] Confirm Variants in Inventory settings and both POS product menus. Create a temporary two-variant template in the disposable database.
+- [x] Confirm Dine-in as default and Takeaway as the other available preset. Verify online table assignment and simplified Sahal payment without closing register 4.
+- [x] Confirm Flexible Pricelists and Moonlight · Standard (USD). All 157 menu prices matched. Test Worker reported 15 categories and 117 images.
+- [x] Install native Sales and Inventory integration. Confirm Sales actions for two active settings administrators. One received basic Sales access. Verify customer, quotation, sale, picking and draft invoice in a disposable Odoo database.
+- [x] Verify browser navigation, keyboard search opening Quotations, expanded sidebar, logo and 14 app icons. Register loaded through the employee login screen. Local suites passed 34 unit, 5 deployment and 5 client tests. Four online Odoo tests passed.
+- [ ] Check physical tablet and phone layout, rehearse an off-volume restore and obtain approval before production.
