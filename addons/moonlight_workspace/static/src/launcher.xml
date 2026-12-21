@@ -27,7 +27,7 @@
                 <label>
                   <i class="fa fa-search"/>
                   <input type="search" placeholder="Search applications" aria-label="Search applications"
-                         t-ref="mlSearch" t-model="launcher.query" t-on-keydown.enter.prevent="() => this.selectMoonlight(this.mlApps[0])"/>
+                         t-ref="mlSearch" t-model="launcher.query" t-on-keydown="handleMoonlightKey"/>
                 </label>
                 <button type="button" aria-label="Close launcher" t-on-click="() => this.mlDialog.el.close()"><i class="fa fa-times"/></button>
               </header>

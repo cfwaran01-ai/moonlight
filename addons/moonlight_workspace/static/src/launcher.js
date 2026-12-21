@@ -20,6 +20,12 @@ patch(NavBar.prototype, {
         this.mlDialog.el.showModal();
         this.mlSearch.el.focus();
     },
+    handleMoonlightKey(event) {
+        if (event.key === "Enter" && !event.isComposing) {
+            event.preventDefault();
+            return this.selectMoonlight(this.mlApps[0]);
+        }
+    },
     selectMoonlight(item) {
         if (!item?.actionID) return;
         this.mlDialog.el.close();
