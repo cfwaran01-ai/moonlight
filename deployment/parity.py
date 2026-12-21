@@ -26,6 +26,23 @@ def exercise(env):
     print('Parity QA passed: two variants, customer, quotation, confirmed sale, picking and invoice', flush=True)
 
 
+def ensure_sales(env):
+    root = env.ref('sale.sale_menu_root')
+    admins = env['res.users'].search([('share','=',False), ('active','=',True)]).filtered(
+        lambda u: u.id != 1 and u.has_group('base.group_system'))
+    check(admins, 'No active settings administrator')
+    if not root.active:
+        root.active = True
+    added = 0
+    for user in admins:
+        if not user.has_group('sales_team.group_sale_salesman'):
+            user.write({'group_ids':[Command.link(env.ref('sales_team.group_sale_salesman').id)]})
+            added += 1
+        menus = env['ir.ui.menu'].with_user(user).load_web_menus(False)
+        check(root.id in menus['root']['children'] and menus[root.id]['actionID'], 'Sales missing in administrator launcher')
+    print('Parity Sales launcher administrators and new basic grants',len(admins),added,flush=True)
+
+
 def configure(env):
     test = env.cr.dbname == 'payment_test'
     if test:
@@ -33,6 +50,11 @@ def configure(env):
     else:
         from menu_bridge import validate
         validate(env.cr.dbname)
+        if env['ir.config_parameter'].get_param('moonlight.parity.version') == '1':
+            ensure_sales(env)
+            env['ir.config_parameter'].set_param('moonlight.parity.version','2')
+            env.cr.commit()
+            return
         cfg = env.ref('moonlight_menu.settings').register_id
         check(cfg.id == 4 and cfg.module_pos_restaurant, 'Wrong register')
     menu = env.ref('moonlight_menu.settings')
@@ -47,10 +69,8 @@ def configure(env):
         product = env['product.product'].browse(item['id'])
         check(cfg.currency_id.compare_amounts(price._get_product_price(product, 1), item['price']) == 0, 'Price mismatch')
     print('Parity verified register flags, sessions and prices',len(sessions),len(prior['items']),flush=True)
+    ensure_sales(env)
     admin = env.ref('base.user_admin')
-    check(admin.has_group('base.group_system'), 'Admin required')
-    if not admin.has_group('sales_team.group_sale_salesman'):
-        admin.write({'group_ids':[Command.link(env.ref('sales_team.group_sale_manager').id)]})
     visible = env['ir.ui.menu'].with_user(admin)._visible_menu_ids()
     for xmlid in ('point_of_sale.pos_config_menu_action_product_product','point_of_sale.menu_pos_preset',
                   'point_of_sale.pos_config_menu_action_product_pricelist','sale.sale_menu_root',
@@ -69,7 +89,7 @@ def configure(env):
         exercise(env)
         env.cr.rollback()
     else:
-        env['ir.config_parameter'].set_param('moonlight.parity.version','1')
+        env['ir.config_parameter'].set_param('moonlight.parity.version','2')
         env.cr.commit()
     print('Parity complete',flush=True)
 

@@ -204,7 +204,7 @@ def main():
         with psycopg2.connect(dbname=DB) as db, db.cursor() as cursor:
             cursor.execute("SELECT value FROM ir_config_parameter WHERE key='moonlight.parity.version'")
             ready = cursor.fetchone()
-        if ready != ('1',):
+        if ready != ('2',):
             subprocess.run(args + ['--no-http','--stop-after-init','--without-demo=all',
                                    '-i','moonlight_workspace'],check=True)
             with open('/usr/local/bin/parity.py') as script:
