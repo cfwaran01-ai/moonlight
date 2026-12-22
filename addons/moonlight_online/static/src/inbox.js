@@ -9,6 +9,7 @@ patch(Navbar.prototype, {
         super.setup(...arguments);
         this.ml = useState({orders: [], tables: [], selection: null, open: false, error: "", busy: false});
         this.pos.mlInbox = this.ml;
+        this.pos.mlRelease = () => this.releaseSelection();
         this.pos.mlAssignTable = table => this.finishOnline(this.ml.selection, table);
         const enableSound = () => {
             if (window.AudioContext) {
@@ -24,6 +25,7 @@ patch(Navbar.prototype, {
         });
         onWillUnmount(() => {
             clearInterval(this.mlTimer);
+            this.releaseSelection();
             window.removeEventListener("pointerdown", enableSound);
             this.mlAudio?.close();
         });
@@ -32,14 +34,18 @@ patch(Navbar.prototype, {
         if (this.mlReading || this.ml.busy || !this.pos.getCashier() || document.hidden) return;
         this.mlReading = true;
         try {
-            const inbox = await this.pos.data.orm.call("moonlight.online", "inbox", [this.pos.session.id]);
+            await this.pos.mlCheckAccess?.();
+            if (!this.pos.mlOnlineAllowed || this.pos.data.network?.offline) return;
+            const selection = this.ml.selection;
+            const inbox = await this.pos.data.orm.call("moonlight.online", "inbox", [this.pos.session.id, selection?.key || false]);
+            if (!this.pos.mlOnlineAllowed || this.ml.selection !== selection) return;
             if (this.ml.busy) return;
             const incoming = inbox.orders.some(x => !this.ml.orders.some(y => y.id === x.id));
             Object.assign(this.ml, inbox, {error: ""});
-            if (this.ml.selection && !inbox.orders.some(o => o.id === this.ml.selection.id)) {
+            if (this.ml.selection && !inbox.orders.some(o => o.id === this.ml.selection.id && o.mine)) {
                 this.ml.selection = null;
                 this.ml.open = true;
-                window.alert("This order has already been handled.");
+                window.alert("Reservation expired or order already handled.");
             }
             if (incoming) {
                 if (!this.ml.selection) this.ml.open = true;
@@ -62,15 +68,36 @@ patch(Navbar.prototype, {
     onlineTime(value) {
         return new Date(value).toLocaleString();
     },
-    startOnline(item) {
+    async releaseSelection() {
+        const item = this.ml.selection;
+        if (!item || this.ml.busy) return;
+        this.ml.selection = null;
+        try {
+            await this.pos.data.orm.call("moonlight.online","release_online",[this.pos.session.id,item.id,item.key]);
+        } catch {
+            this.ml.error = "Could not release immediately. Reservation expires within two minutes.";
+        }
+    },
+    async startOnline(item) {
         if (this.ml.busy || !this.pos.getCashier()) return;
         if (this.pos.isEditMode || this.pos.isOrderTransferMode) {
             window.alert("Finish editing or transferring before assigning an online order.");
             return;
         }
-        this.ml.selection = {id: item.id, display_number: item.display_number, employee: this.pos.getCashier().id};
-        this.ml.open = false;
-        this.pos.navigate("FloorScreen");
+        if (!this.pos.mlOnlineAllowed || this.pos.data.network?.offline || this.ml.selection) return;
+        this.ml.busy = true;
+        const employee = this.pos.getCashier().id;
+        try {
+            const key = await this.pos.data.orm.call("moonlight.online","claim_online",[this.pos.session.id,item.id]);
+            if (!this.pos.mlOnlineAllowed || employee !== this.pos.getCashier()?.id) return;
+            this.ml.selection = {id:item.id, display_number:item.display_number, employee, key};
+            this.ml.open = false;
+            this.pos.navigate("FloorScreen");
+        } catch(e) {
+            window.alert(e.data?.message || "Cannot reserve order. Refresh the inbox.");
+        } finally {
+            this.ml.busy = false;
+        }
     },
     rejectOnline(item) {
         if (!this.ml.busy && window.confirm("Reject online order " + item.display_number + "?")) {
@@ -78,7 +105,7 @@ patch(Navbar.prototype, {
         }
     },
     async finishOnline(item, table) {
-        if (!item || this.ml.busy) return;
+        if (!item || this.ml.busy || !this.pos.mlOnlineAllowed || this.pos.data.network?.offline) return;
         const cashier = this.pos.getCashier();
         if (!cashier || (table && cashier.id !== item.employee)) {
             this.ml.selection = null;
@@ -89,7 +116,7 @@ patch(Navbar.prototype, {
         let committed = false;
         try {
             const id = await this.pos.data.orm.call("moonlight.online", "assign_online",
-                [this.pos.session.id, item.id, cashier.id, Boolean(table), table ? table.id : false]);
+                [this.pos.session.id, item.id, cashier.id, Boolean(table), table ? table.id : false, item.key || false]);
             committed = true;
             this.ml.orders = this.ml.orders.filter(o => o.id !== item.id);
             this.ml.selection = null;
@@ -114,7 +141,7 @@ patch(FloorScreen.prototype, {
     setup() {
         super.setup(...arguments);
         onWillUnmount(() => {
-            if (this.pos.mlInbox) this.pos.mlInbox.selection = null;
+            this.pos.mlRelease?.();
         });
     },
     mlBlocked(table) {
@@ -132,7 +159,7 @@ patch(FloorScreen.prototype, {
     cancelOnline() {
         const inbox = this.pos.mlInbox;
         if (inbox.busy) return;
-        inbox.selection = null;
         inbox.open = true;
+        return this.pos.mlRelease();
     },
 });

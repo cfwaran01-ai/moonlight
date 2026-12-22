@@ -1,0 +1,161 @@
+/** @odoo-module **/
+import { patch } from "@web/core/utils/patch";
+import { rpcBus } from "@web/core/network/rpc";
+import { PosData } from "@point_of_sale/app/services/data_service";
+import { PosStore } from "@point_of_sale/app/services/pos_store";
+import { LoginScreen } from "@point_of_sale/app/screens/login_screen/login_screen";
+import { CashierName } from "@point_of_sale/app/components/navbar/cashier_name/cashier_name";
+import { NumberPopup } from "@point_of_sale/app/components/popups/number_popup/number_popup";
+import { CashierSelectionPopup } from "@pos_hr/app/components/popups/cashier_selection_popup/cashier_selection_popup";
+import { makeAwaitable } from "@point_of_sale/app/utils/make_awaitable_dialog";
+import { FloorScreen } from "@pos_restaurant/app/screens/floor_screen/floor_screen";
+
+const key = 'moonlight:login:' + odoo.pos_config_id;
+const cashierKey = 'connected_cashier_' + odoo.pos_config_id;
+let token = sessionStorage.getItem(key) || "";
+let access = null;
+let switching = false;
+rpcBus.addEventListener("RPC:REQUEST", ({detail}) => {
+    if (detail.url.startsWith("/web/dataset/")) {
+        detail.settings.headers = {...detail.settings.headers, "X-Moonlight-Floor": token || "locked"};
+    }
+});
+const status = orm => orm.call("pos.session", "ml_floor_status", [[odoo.pos_session_id]]);
+const allowed = floor => !access || Boolean(access.employee && access.floors.includes(floor?.id));
+function reload(grant) {
+    if (grant) {
+        sessionStorage.setItem(key, grant.token);
+        sessionStorage.setItem(cashierKey, String(grant.employee));
+    } else {
+        sessionStorage.removeItem(key);
+        sessionStorage.removeItem(cashierKey);
+    }
+    window.location.replace('/pos/ui/' + odoo.pos_config_id + (grant ? '/floor' : '/login'));
+}
+patch(PosData.prototype, {
+    async setup(env, services) {
+        if (odoo.pos_session_id) {
+            access = await status(services.orm);
+            if (access) {
+                if (access.employee) sessionStorage.setItem(cashierKey,String(access.employee));
+                else sessionStorage.removeItem(cashierKey);
+            }
+        }
+        return super.setup(...arguments);
+    },
+    get databaseName() {
+        if (!access) return super.databaseName;
+        return super.databaseName + '-ml-' + odoo.pos_session_id + '-' +
+            (access.employee || 'locked') + '-' + access.floors.join('_');
+    },
+});
+
+async function unlock(view, pin) {
+    const pos = view.pos;
+    if (switching) return;
+    if (pos.data.network.offline) return window.alert("Connect to verify a new employee PIN.");
+    switching = true;
+    try {
+        let employee = false;
+        if (!pin) {
+            employee = await makeAwaitable(view.dialog || pos.dialog, CashierSelectionPopup, {
+                currentCashier:pos.getCashier() || undefined,
+                employees:pos.models['hr.employee'].filter(e => e._role && e.id !== pos.getCashier()?.id),
+            });
+            if (!employee) return;
+            pin = await makeAwaitable(view.dialog || pos.dialog, NumberPopup, {
+                title:"Employee PIN", formatDisplayedValue: x => x.replace(/./g,"•"),
+            });
+            if (!pin) return;
+        }
+        if (pos.getCashier()) {
+            await pos.syncAllOrders();
+            if (Object.values(pos.getPendingOrder()).some(list=>list.length) || pos.data.network.unsyncData.length) {
+                return window.alert("Sync all orders before switching employees.");
+            }
+            await pos.mlRelease?.();
+        }
+        const grant = await pos.data.orm.call("pos.session","ml_floor_unlock",
+            [[pos.session.id],String(pin),employee?.id || false]);
+        if (!grant) return window.alert("Check your PIN and floor assignment. For a shared PIN, select your name first.");
+        reload(grant);
+    } catch(e) {
+        window.alert(e.data?.message || "Could not verify employee. Check the connection.");
+    } finally {
+        switching = false;
+    }
+}
+patch(LoginScreen.prototype, {
+    async selectCashier(pin=false, login=false) {
+        if (!access || !login) return super.selectCashier(...arguments);
+        this.state.pin = "";
+        const field = document.querySelector('.screen-login input');
+        if (field) field.value = "";
+        return unlock(this, pin);
+    },
+    selectOneCashier(employee) {
+        if (!access) return super.selectOneCashier(...arguments);
+        return unlock(this,false);
+    },
+});
+patch(CashierName.prototype, {
+    onCashierClick() {
+        if (!access) return super.onCashierClick(...arguments);
+        return unlock(this,false);
+    },
+});
+patch(PosStore.prototype, {
+    get mlOnlineAllowed() {
+        return Boolean(access?.employee && access.online && this.getCashier()?.id===access.employee);
+    },
+    get firstPage() {
+        if (!access) return super.firstPage;
+        return {page:access.employee && this.cashier ? 'FloorScreen':'LoginScreen',params:{}};
+    },
+    setCashier(employee) {
+        if (access && (!employee || employee.id!==access.employee)) return;
+        return super.setCashier(...arguments);
+    },
+    resetCashier() {
+        if (access?.employee && this.cashier) {
+            this.mlRelease?.();
+            access = {...access, employee:false, floors:[]};
+            sessionStorage.removeItem(key);
+            this.data.orm.call("pos.session","ml_floor_lock",[[this.session.id]]).catch(()=>{});
+            token = '';
+        }
+        return super.resetCashier(...arguments);
+    },
+    async mlCheckAccess() {
+        if (!access?.employee || this.data.network.offline || switching) return;
+        const fresh = await status(this.data.orm);
+        if (!fresh || fresh.employee!==access.employee || fresh.online!==access.online ||
+            fresh.floors.join()!==access.floors.join()) {
+            await this.data.synchronizeLocalDataInIndexedDB();
+            reload(false);
+        }
+    },
+    setTable(table) {
+        if (table && !allowed(table.floor_id)) throw new Error('Floor access denied');
+        return super.setTable(...arguments);
+    },
+    setOrder(order) {
+        if (order?.table_id && !allowed(order.table_id.floor_id)) throw new Error('Floor access denied');
+        return super.setOrder(...arguments);
+    },
+    transferOrder(uuid, table, order) {
+        const src = this.models['pos.order'].getBy('uuid',uuid);
+        for (const t of [src?.table_id, table, order?.table_id]) {
+            if (t && !allowed(t.floor_id)) throw new Error('Floor access denied');
+        }
+        return super.transferOrder(...arguments);
+    },
+    getOpenOrders() {
+        return super.getOpenOrders(...arguments).filter(o=>!o.table_id || allowed(o.table_id.floor_id));
+    },
+});
+patch(FloorScreen.prototype, {
+    selectFloor(floor) {
+        if (allowed(floor)) return super.selectFloor(...arguments);
+    },
+});

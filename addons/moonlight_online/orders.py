@@ -3,6 +3,8 @@ import logging
 import os
 import re
 import uuid
+import secrets
+from .floors import principal, DENIED
 
 import requests
 from odoo import api, fields, models, Command
@@ -45,6 +47,10 @@ class Online(models.Model):
     order_id = fields.Many2one('pos.order', ondelete='restrict')
     employee_id = fields.Many2one('hr.employee')
     decided = fields.Datetime()
+    claim_owner = fields.Many2one('hr.employee', readonly=True)
+    claim_session = fields.Many2one('pos.session', readonly=True)
+    claim_until = fields.Datetime(readonly=True)
+    claim_key = fields.Char(readonly=True, groups='base.group_system')
     acknowledged = fields.Boolean()
     contact_cleared = fields.Boolean()
     attempts = fields.Integer()
@@ -102,7 +108,8 @@ class Online(models.Model):
         tables = config.floor_ids.table_ids.filtered(lambda t:t.active and t.floor_id.active and not t.parent_id)
         grouped = config.floor_ids.table_ids.parent_id
         occupied = self.env['pos.order'].sudo().search([('table_id','in',tables.ids),
-            ('state','not in',('paid','done','invoiced','cancel'))]).table_id
+            '|', ('state','not in',('paid','done','invoiced','cancel')),
+            '&', ('state','!=','cancel'), ('account_move.payment_state','in',['not_paid','partial'])]).table_id
         return tables - occupied - grouped
 
     def _display_number(self):
@@ -114,16 +121,67 @@ class Online(models.Model):
         return 'Order …' + self.reference[-4:]
 
     @api.model
-    def inbox(self, session_id):
+    def _actor(self, session):
+        login = principal(self.env)
+        if not login or login[0].id != session.id or login[1] in session.sudo().config_id.minimal_employee_ids:
+            raise AccessError(DENIED)
+        return login[1], login[2]
+
+    @api.model
+    def _locked(self, reference):
+        if not isinstance(reference,str) or len(reference)>64:
+            raise AccessError('Invalid request')
+        self.env.cr.execute("SELECT id FROM moonlight_online WHERE reference=%s AND status='pending' FOR UPDATE", (reference,))
+        found = self.env.cr.fetchone()
+        if not found:
+            raise UserError('Order already handled or missing.')
+        row = self.sudo().browse(found[0])
+        row.invalidate_recordset()
+        return row
+
+    def _held(self):
+        return self.claim_until and self.claim_until > fields.Datetime.now()
+
+    def _owns(self, employee, session, key):
+        return bool(self._held() and self.claim_owner == employee and self.claim_session == session
+                    and key and self.claim_key == key)
+
+    @api.model
+    def claim_online(self, session_id, reference):
         session = self._session(session_id)
+        employee, _ = self._actor(session)
+        row = self._locked(reference)
+        if row._held():
+            raise UserError('Another waiter is selecting a table.')
+        key = secrets.token_urlsafe(32)
+        row.write(dict(claim_owner=employee.id, claim_session=session.id, claim_key=key,
+                       claim_until=fields.Datetime.now()+timedelta(minutes=2)))
+        return key
+
+    @api.model
+    def release_online(self, session_id, reference, key):
+        session = self._session(session_id)
+        employee, _ = self._actor(session)
+        row = self._locked(reference)
+        if not row._owns(employee,session,key):
+            return False
+        row.write(dict(claim_owner=False,claim_session=False,claim_key=False,claim_until=False))
+        return True
+
+    @api.model
+    def inbox(self, session_id, key=False):
+        session = self._session(session_id)
+        employee, floors = self._actor(session)
         queue = self.sudo()
-        # A short lock coalesces simultaneous clients. A cron recovers without a browser.
         self.env.cr.execute("SELECT pg_try_advisory_xact_lock(70812501)")
         if self.env.cr.fetchone()[0]:
             queue._exchange()
         pending = queue.search([('status','=','pending')])
-        return {'orders':[dict(row.payload, display_number=row._display_number()) for row in pending],
-                'tables':[{'id':t.id,'name':t.display_name} for t in self._free(session.config_id)]}
+        return {'orders':[dict(row.payload, display_number=row._display_number(),
+                               mine=bool(row._owns(employee,session,key))) for row in pending
+                          if not row._held() or row._owns(employee,session,key)],
+                'tables':[{'id':t.id,'name':t.display_name} for t in self._free(session.sudo().config_id)
+                          if t.floor_id in floors]}
 
     def _methods(self, config):
         method = self.env.ref('moonlight_menu.settings').sudo().sahal_id
@@ -133,34 +191,23 @@ class Online(models.Model):
         return []
 
     @api.model
-    def assign_online(self, session_id, reference, employee_id, accept, table_id=False):
-        """Use the native register login. Never settle an order in the inbox."""
+    def assign_online(self, session_id, reference, employee_id, accept, table_id=False, key=False):
         session = self._session(session_id)
-        config = session.config_id
-        if type(employee_id)!=int or type(accept)!=bool:
-            raise AccessError('Invalid employee')
-        if not isinstance(reference,str) or len(reference)>64:
-            raise AccessError('Invalid request')
-        row = self.sudo().search([('reference','=',reference)],limit=1)
-        if not row or row.status!='pending':
-            raise UserError('Order already handled or missing.')
-        employee = self.env['hr.employee'].sudo().search(fields.Domain(config._employee_domain(self.env.uid)) &
-                     fields.Domain('id','=',employee_id), limit=1)
-        if not employee or employee in config.minimal_employee_ids or employee.company_id != config.company_id:
-            raise AccessError('Employee not authorized for this register.')
-        if session.employee_id.id != employee.id:
-            raise AccessError('Cashier changed. Unlock the register again.')
-        if not accept and table_id:
-            raise UserError('A rejection cannot assign a table.')
-        # Lock in a consistent queue -> table order. Concurrent writes under
-        # REPEATABLE READ are retried by Odoo with a fresh transaction.
-        self.env.cr.execute("SELECT status FROM moonlight_online WHERE id=%s FOR UPDATE", (row.id,))
-        if self.env.cr.fetchone() != ('pending',):
-            raise UserError('Order already handled. Refresh Online Orders.')
+        employee, floors = self._actor(session)
+        if type(employee_id)!=int or employee_id!=employee.id or type(accept)!=bool:
+            raise AccessError(DENIED)
+        row = self._locked(reference)
+        if accept:
+            if not row._owns(employee,session,key):
+                raise UserError('Reservation expired. Accept the order again.')
+            if type(table_id)!=int or table_id not in floors.table_ids.ids:
+                raise AccessError('Select a table on your assigned floor.')
+        elif table_id or row._held():
+            raise UserError('This order is reserved or the request is invalid.')
         order = row._accept(session, employee, table_id) if accept else None
-        row.write(dict(status='accepted' if accept else 'rejected',
-                       employee_id=employee.id, decided=fields.Datetime.now(),
-                       order_id=order.id if order else False))
+        row.write(dict(status='accepted' if accept else 'rejected', claim_key=False, claim_until=False,
+                       claim_owner=False,claim_session=False,employee_id=employee.id,
+                       decided=fields.Datetime.now(),order_id=order.id if order else False))
         row.flush_recordset()
         self.env.ref('moonlight_online.poll').sudo()._trigger()
         return row.order_id.id

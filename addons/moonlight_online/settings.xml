@@ -1,4 +1,21 @@
 <odoo>
+  <record id="employee_floor_access" model="ir.ui.view">
+    <field name="name">hr.employee.form.moonlight.pos.access</field>
+    <field name="model">hr.employee</field>
+    <field name="inherit_id" ref="hr.view_employee_form"/>
+    <field name="arch" type="xml">
+      <xpath expr="//sheet/notebook" position="inside">
+        <page string="POS Access" name="ml_pos_access" groups="base.group_system">
+          <group>
+            <field name="ml_all_floors"/>
+            <field name="ml_floor_ids" widget="many2many_tags" readonly="ml_all_floors"
+                   options="{'no_create': True, 'no_open': True}"/>
+          </group>
+          <p>Employees without floors cannot unlock a restaurant register. System administrators have access to all floors.</p>
+        </page>
+      </xpath>
+    </field>
+  </record>
   <record id="form" model="ir.ui.view">
     <field name="name">moonlight.menu.online</field><field name="model">moonlight.menu</field>
     <field name="inherit_id" ref="moonlight_menu.form"/>

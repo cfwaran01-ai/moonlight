@@ -1,5 +1,5 @@
 {
-    'name': 'Moonlight Online Orders', 'version': '19.0.1.1.0',
+    'name': 'Moonlight Online Orders', 'version': '19.0.1.2.0',
     'author': 'Moonlight Café', 'license': 'LGPL-3',
     'depends': ['moonlight_menu', 'moonlight_kitchen'],
     'data': ['settings.xml'],

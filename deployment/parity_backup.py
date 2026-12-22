@@ -14,11 +14,11 @@ def digest(path):
         return hashlib.file_digest(f, 'sha256').hexdigest()
 
 
-def backup(root, db, files):
+def backup(root, db, files, name='pre-parity-20261221'):
     import psycopg2
     if db != 'moonlight_restore' or os.environ.get('PGHOST') != 'restore-db.railway.internal' or not root.is_mount():
         raise RuntimeError('Staging only')
-    target = root / 'pre-parity-20261221'
+    target = root / name
     if not target.exists():
         with tempfile.TemporaryDirectory(dir=root) as tmp:
             work = Path(tmp)

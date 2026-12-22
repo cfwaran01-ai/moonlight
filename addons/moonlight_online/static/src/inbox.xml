@@ -1,11 +1,11 @@
 <templates xml:space="preserve">
  <t t-name="moonlight_online.Navbar" t-inherit="point_of_sale.Navbar" t-inherit-mode="extension">
   <xpath expr="//div[hasclass('navbar-menu')]" position="inside">
-   <button class="btn btn-primary text-nowrap" t-if="pos.config.module_pos_restaurant and pos.config.module_pos_hr"
+   <button class="btn btn-primary text-nowrap" t-if="pos.mlOnlineAllowed"
      t-att-disabled="ml.busy or !!ml.selection" t-on-click="() => {this.ml.open = true; this.refreshOnline()}">Online Orders <span class="badge bg-dark" t-esc="ml.orders.length"/></button>
   </xpath>
   <xpath expr="//div[hasclass('pos-topheader')]" position="after">
-   <div t-if="ml.open and pos.getCashier()" class="position-fixed top-0 end-0 bg-view shadow p-3 overflow-auto" style="width:min(460px,100vw);max-height:95vh;z-index:1040" role="dialog" aria-label="Online orders">
+   <div t-if="ml.open and pos.mlOnlineAllowed" class="position-fixed top-0 end-0 bg-view shadow p-3 overflow-auto" style="width:min(460px,100vw);max-height:95vh;z-index:1040" role="dialog" aria-label="Online orders">
     <div class="d-flex justify-content-between"><h3>Online Orders</h3><button class="btn btn-secondary" t-on-click="() => this.ml.open = false">Close</button></div>
     <p t-if="ml.error" t-esc="ml.error" class="text-danger"/>
     <p t-if="!ml.orders.length and !ml.error">No pending orders</p>

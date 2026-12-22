@@ -1,3 +1,4 @@
+from unittest.mock import patch
 import json
 import secrets
 from odoo import Command, fields
@@ -16,6 +17,8 @@ class TestOnline(TestPoSCommon):
         self.config.sudo().write(dict(module_pos_restaurant=True,module_pos_hr=True,
                                basic_employee_ids=[Command.set(self.staff.ids)]))
         floor = self.env['restaurant.floor'].sudo().create(dict(name='Cafe',pos_config_ids=[Command.link(self.config.id)]))
+        self.staff.ml_floor_ids = [Command.set(floor.ids)]
+        self.floor = floor
         self.table = self.env['restaurant.table'].sudo().create(dict(table_number=17,floor_id=floor.id))
         self.menu = self.env.ref('moonlight_menu.settings').sudo()
         self.menu.write(dict(company_id=self.company.id,register_id=self.config.id,enabled=True))
@@ -33,6 +36,10 @@ class TestOnline(TestPoSCommon):
         if self.workspace:
             self.config.sudo()._moonlight_setup()
         self.queue = self.env['moonlight.online'].with_company(self.company)
+        auth = patch('odoo.addons.moonlight_online.orders.principal',
+                     return_value=(self.pos_session,self.staff,self.floor))
+        self.actor = auth.start()
+        self.addCleanup(auth.stop)
         self.row = self._new('A')
 
     def _new(self, ref, mode='dine'):
@@ -40,7 +47,8 @@ class TestOnline(TestPoSCommon):
             mobile='0000000000',items=[dict(id=self.tea.id,cents=200,quantity=2)])))
 
     def _decide(self,ref,accept=True):
-        return self.queue.assign_online(self.pos_session.id,ref,self.staff.id,accept,self.table.id if accept else False)
+        key = self.queue.claim_online(self.pos_session.id,ref) if accept else False
+        return self.queue.assign_online(self.pos_session.id,ref,self.staff.id,accept,self.table.id if accept else False,key)
 
     def test_dine(self):
         self.row.payload = dict(self.row.payload, number=42)
@@ -147,3 +155,34 @@ class TestOnline(TestPoSCommon):
         self.assertEqual(pages['BARISTA'][0]['qty'],2)
         self.assertTrue(batches.finish(job['id'],job['token'],True))
         self.assertFalse(batches.claim(order.id,self.pos_session.id,rows))
+
+    def test_floor_access_and_claim(self):
+        other = self.env['restaurant.floor'].sudo().create(dict(name='Other',pos_config_ids=[Command.link(self.config.id)]))
+        table = self.env['restaurant.table'].sudo().create(dict(table_number=10,floor_id=other.id))
+        config = self.config.sudo()
+        self.assertEqual(self.staff._ml_floors(config),self.floor)
+        self.staff.ml_floor_ids = [Command.clear()]
+        self.assertFalse(self.staff._ml_floors(config))
+        self.staff.ml_floor_ids = [Command.set((other|self.floor).ids)]
+        self.assertEqual(set(self.staff._ml_floors(config).ids),{other.id,self.floor.id})
+        self.staff.ml_all_floors = True
+        self.assertEqual(self.staff._ml_floors(config),config.floor_ids)
+        self.staff.write(dict(ml_all_floors=False,ml_floor_ids=[Command.set(self.floor.ids)]))
+        sid = self.pos_session.id
+        key = self.queue.claim_online(sid,'A')
+        with self.assertRaises(UserError):
+            self.queue.claim_online(sid,'A')
+        with self.assertRaises(AccessError):
+            self.queue.assign_online(sid,'A',self.staff.id,True,table.id,key)
+        second = self.env['hr.employee'].sudo().create(dict(name='Other waiter',company_id=self.company.id))
+        self.actor.return_value = (self.pos_session,second,other)
+        self.assertFalse(self.queue.release_online(sid,'A',key))
+        with self.assertRaises(UserError):
+            self.queue.claim_online(sid,'A')
+        self.actor.return_value = (self.pos_session,self.staff,self.floor)
+        self.assertTrue(self.queue.release_online(sid,'A',key))
+        self.assertNotEqual(key,self.queue.claim_online(sid,'A'))
+        with self.assertRaises(UserError):
+            self.queue.assign_online(sid,'A',self.staff.id,True,self.table.id,key)
+        self.row.claim_until = fields.Datetime.subtract(fields.Datetime.now(),minutes=1)
+        self.assertTrue(self._decide('A'))

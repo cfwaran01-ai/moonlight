@@ -163,6 +163,26 @@ def main():
     args=['odoo','-c',config.name,'-d',DB,'--db-filter=^moonlight_restore$','--no-database-list',
           '--addons-path=/mnt/extra-addons','--data-dir=/var/lib/odoo','--max-cron-threads=0',
           '--proxy-mode','--http-port=8069']
+    def inventory():
+        with psycopg2.connect(dbname=DB) as db, db.cursor() as cur:
+            cur.execute("SELECT latest_version FROM ir_module_module WHERE name='moonlight_online' AND state='installed'")
+            installed = cur.fetchone()
+            records = {}
+            for table in ('restaurant_floor','restaurant_table','hr_employee','pos_order'):
+                cur.execute('SELECT id FROM '+table)
+                records[table] = set(cur.fetchall())
+            return installed, records
+
+    if (folder/'upgraded').exists():
+        installed, before = inventory()
+        if installed != ('19.0.1.2.0',):
+            check(installed in [('19.0.1.0.0',),('19.0.1.1.0',)],'Unexpected online version')
+            check(len(before['restaurant_floor'])==4 and len(before['restaurant_table'])==96,'Unexpected layout')
+            backup(ROOT, DB, FILES, 'pre-floor-'+str(time.time_ns()))
+            subprocess.run(args+['--no-http','--stop-after-init','--without-demo=all','-u','moonlight_online'],check=True)
+            installed, after = inventory()
+            check(installed==('19.0.1.2.0',) and before==after,'Floor upgrade verification failed')
+            print('Floor access upgrade verified',flush=True)
     if not (folder/'upgraded').exists():
         subprocess.run(args+['--no-http','--stop-after-init','--without-demo=all','-i','moonlight_online','-u',','.join(sorted(MODULES))],check=True)
         with psycopg2.connect(dbname=DB) as db, db.cursor() as c:
