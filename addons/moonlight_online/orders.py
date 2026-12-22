@@ -217,8 +217,8 @@ class Online(models.Model):
 
     def _accept(self, session, employee, table_id):
         data = self.payload
-        config = session.config_id
-        if type(table_id) is not int or table_id not in config.floor_ids.table_ids.ids:
+        config = session.sudo().config_id
+        if type(table_id) is not int or table_id not in employee._ml_floors(config).table_ids.ids:
             raise UserError('Select an available table on this register.')
         self.env.cr.execute('UPDATE restaurant_table SET active=active WHERE id=%s', (table_id,))
         if table_id not in self._free(config).ids:
