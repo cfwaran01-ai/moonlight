@@ -14,4 +14,4 @@ jobs:
         with:
           persist-credentials: false
       - run: node tests/floor_client.mjs && node tests/online_client.mjs
-      - run: docker build --progress=plain --target payment_checks -f deployment/Dockerfile .
+      - run: docker build --progress=plain -f deployment/floor_checks.Dockerfile .
