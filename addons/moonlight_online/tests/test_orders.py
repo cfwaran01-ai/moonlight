@@ -1,3 +1,4 @@
+import json
 import secrets
 from odoo import Command, fields
 from odoo.tests import tagged
@@ -23,6 +24,9 @@ class TestOnline(TestPoSCommon):
         self.tea = self.tea.sudo()
         self.tea.write(dict(available_in_pos=True,pos_categ_ids=[Command.set(cat.ids)],taxes_id=[Command.clear()]))
         self.bank_pm1.sudo().name='Sahal'
+        self.meal_cat = self.env['pos.category'].sudo().create({'name':'Test Dinner'})
+        self.config.sudo().write(dict(ml_paper='80', ml_food=[Command.set(self.meal_cat.ids)],
+                                      ml_drinks=[Command.set(cat.ids)]))
         self.open_new_session()
         self.pos_session.sudo().employee_id = self.staff
         self.workspace = hasattr(self.config, '_moonlight_setup')
@@ -110,3 +114,30 @@ class TestOnline(TestPoSCommon):
         self.assertEqual(order.state, 'paid')
         self.assertEqual(order.payment_ids.payment_method_id, self.bank_pm1)
         self.assertEqual(order.amount_paid, 4)
+
+        self.assertIn(self.table.id,self.queue._free(self.config).ids)
+
+    def test_print_after_manual_addition(self):
+        order = self.env['pos.order'].browse(self._decide('A'))
+        self.assertFalse(order.last_order_preparation_change)
+        meal = self.create_product('Test Dinner', self.categ_basic, 3)
+        meal.sudo().write(dict(pos_categ_ids=[Command.set(self.meal_cat.ids)], taxes_id=[Command.clear()]))
+        order.write({'lines':[Command.create(dict(product_id=meal.id, qty=1, price_unit=3,
+            full_product_name=meal.name, price_subtotal=3, price_subtotal_incl=3,
+            tax_ids=[Command.clear()], customer_note='No salt'))]})
+        order._compute_prices()
+        self.assertEqual(order.amount_total,7)
+        self.assertFalse(order.payment_ids)
+        rows = {l.uuid:dict(uuid=l.uuid,product_id=l.product_id.id,quantity=l.qty,
+                            name=l.full_product_name,customer_note=l.customer_note) for l in order.lines}
+        order.last_order_preparation_change=json.dumps({'lines':rows})
+        batches=self.env['moonlight.print.batch'].with_company(self.company)
+        job=batches.claim(order.id,self.pos_session.id,rows)
+        self.assertEqual(job['payload']['table'],17)
+        self.assertEqual(job['payload']['waiter'],self.staff.name)
+        pages=job['payload']['pages']
+        self.assertEqual(set(pages),{'KITCHEN','BARISTA'})
+        self.assertEqual(pages['KITCHEN'][0]['note'],'No salt')
+        self.assertEqual(pages['BARISTA'][0]['qty'],2)
+        self.assertTrue(batches.finish(job['id'],job['token'],True))
+        self.assertFalse(batches.claim(order.id,self.pos_session.id,rows))
