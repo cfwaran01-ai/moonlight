@@ -1,4 +1,5 @@
 /** @odoo-module **/
+import { FloorScreen } from "@pos_restaurant/app/screens/floor_screen/floor_screen";
 import { patch } from "@web/core/utils/patch";
 import { Navbar } from "@point_of_sale/app/components/navbar/navbar";
 import { useState, onMounted, onWillUnmount } from "@odoo/owl";
@@ -6,7 +7,9 @@ import { useState, onMounted, onWillUnmount } from "@odoo/owl";
 patch(Navbar.prototype, {
     setup() {
         super.setup(...arguments);
-        this.ml = useState({orders: [], tables: [], methods: [], open: false, error: "", busy: false, rejecting: null});
+        this.ml = useState({orders: [], tables: [], selection: null, open: false, error: "", busy: false});
+        this.pos.mlInbox = this.ml;
+        this.pos.mlAssignTable = table => this.finishOnline(this.ml.selection, table);
         const enableSound = () => {
             if (window.AudioContext) {
                 this.mlAudio ??= new AudioContext();
@@ -33,8 +36,13 @@ patch(Navbar.prototype, {
             if (this.ml.busy) return;
             const incoming = inbox.orders.some(x => !this.ml.orders.some(y => y.id === x.id));
             Object.assign(this.ml, inbox, {error: ""});
-            if (incoming) {
+            if (this.ml.selection && !inbox.orders.some(o => o.id === this.ml.selection.id)) {
+                this.ml.selection = null;
                 this.ml.open = true;
+                window.alert("This order has already been handled.");
+            }
+            if (incoming) {
+                if (!this.ml.selection) this.ml.open = true;
                 const ctx = this.mlAudio;
                 if (ctx?.state === "running") {
                     const tone = ctx.createOscillator(), gain = ctx.createGain();
@@ -54,36 +62,77 @@ patch(Navbar.prototype, {
     onlineTime(value) {
         return new Date(value).toLocaleString();
     },
-    async decideOnline(event, item, accept) {
-        const form = event.target.closest("form");
-        if (this.ml.busy || !form.reportValidity()) return;
-        const values = new FormData(form);
-        const table = accept && item.mode === "dine" ? Number(values.get("table")) : false;
-        const paying = accept && item.mode === "takeaway";
+    startOnline(item) {
+        if (this.ml.busy || !this.pos.getCashier()) return;
+        if (this.pos.isEditMode || this.pos.isOrderTransferMode) {
+            window.alert("Finish editing or transferring before assigning an online order.");
+            return;
+        }
+        this.ml.selection = {id: item.id, employee: this.pos.getCashier().id};
+        this.ml.open = false;
+        this.pos.navigate("FloorScreen");
+    },
+    rejectOnline(item) {
+        if (!this.ml.busy && window.confirm("Reject online order " + item.id + "?")) {
+            return this.finishOnline(item, null);
+        }
+    },
+    async finishOnline(item, table) {
+        if (!item || this.ml.busy) return;
         const cashier = this.pos.getCashier();
-        if (!cashier) return;
-        if (accept && item.mode === "dine" && !table) return window.alert("Choose a table.");
-        const method = Number(values.get("method"));
-        if (paying && !method) return window.alert("Choose a payment method.");
-        const args = [this.pos.session.id, item.id, cashier.id];
-        if (paying) {
-            args.push({method, amount: (item.total / 100).toFixed(2)});
-        } else {
-            args.push(values.get("pin"), accept, table);
+        if (!cashier || (table && cashier.id !== item.employee)) {
+            this.ml.selection = null;
+            this.ml.open = true;
+            return window.alert("Cashier changed. Select the order again.");
         }
         this.ml.busy = true;
+        let committed = false;
         try {
-            const id = await this.pos.data.orm.call("moonlight.online", paying ? "pay_takeaway" : "decide", args);
-            if (id?.error) return window.alert(id.error);
+            const id = await this.pos.data.orm.call("moonlight.online", "assign_online",
+                [this.pos.session.id, item.id, cashier.id, Boolean(table), table ? table.id : false]);
+            committed = true;
             this.ml.orders = this.ml.orders.filter(o => o.id !== item.id);
-            if (id && table) await this.pos.data.loadServerOrders([["id", "=", id]]);
+            this.ml.selection = null;
+            if (!table) return;
+            const orders = await this.pos.data.loadServerOrders([["id", "=", id]]);
+            const order = orders.find(o => o.id === id && o.table_id?.id === table.id && !o.finalized);
+            if (!order) throw new Error("Draft unavailable");
+            if (this.pos.getCashier()?.id !== cashier.id || this.pos.router.state.current !== "FloorScreen") return;
+            this.pos.setOrder(order);
+            this.pos.navigate("ProductScreen", {orderUuid: order.uuid});
         } catch (e) {
-            window.alert(e.data?.message || "Check the order status before retrying.");
+            window.alert(committed ? "Order assigned. Reload the floor to open it. Do not enter it again."
+                : e.data?.message || "Connection lost. Check the queue and floor before retrying.");
         } finally {
-            form.reset();
-            this.ml.rejecting = null;
             this.ml.busy = false;
             this.refreshOnline();
         }
+    },
+});
+
+patch(FloorScreen.prototype, {
+    setup() {
+        super.setup(...arguments);
+        onWillUnmount(() => {
+            if (this.pos.mlInbox) this.pos.mlInbox.selection = null;
+        });
+    },
+    mlBlocked(table) {
+        return table.parent_id || !this.pos.mlInbox.tables.some(t => t.id === table.id)
+            || this.pos.tableHasOrders(table)
+            || this.pos.isOrderSyncing(table.getOrder(), false);
+    },
+    async onClickTable(table, ev) {
+        const inbox = this.pos.mlInbox;
+        if (!inbox?.selection) return super.onClickTable(...arguments);
+        if (inbox.busy) return;
+        if (this.mlBlocked(table)) return window.alert("Table unavailable. Select an empty table.");
+        return this.pos.mlAssignTable(table);
+    },
+    cancelOnline() {
+        const inbox = this.pos.mlInbox;
+        if (inbox.busy) return;
+        inbox.selection = null;
+        inbox.open = true;
     },
 });

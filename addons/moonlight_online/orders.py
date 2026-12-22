@@ -1,7 +1,4 @@
 from datetime import timedelta
-from decimal import Decimal, InvalidOperation
-import hmac
-import json
 import logging
 import os
 import re
@@ -105,7 +102,7 @@ class Online(models.Model):
         tables = config.floor_ids.table_ids.filtered(lambda t:t.active and t.floor_id.active and not t.parent_id)
         grouped = config.floor_ids.table_ids.parent_id
         occupied = self.env['pos.order'].sudo().search([('table_id','in',tables.ids),
-            ('state','=','draft')]).table_id
+            ('state','not in',('paid','done','invoiced','cancel'))]).table_id
         return tables - occupied - grouped
 
     @api.model
@@ -118,8 +115,7 @@ class Online(models.Model):
             queue._exchange()
         pending = queue.search([('status','=','pending')])
         return {'orders':pending.mapped('payload'),
-                'tables':[{'id':t.id,'name':t.display_name} for t in self._free(session.config_id)],
-                'methods':self._methods(session.config_id)}
+                'tables':[{'id':t.id,'name':t.display_name} for t in self._free(session.config_id)]}
 
     def _methods(self, config):
         method = self.env.ref('moonlight_menu.settings').sudo().sahal_id
@@ -128,36 +124,9 @@ class Online(models.Model):
             return [{'id':method.id,'name':method.name}]
         return []
 
-    def _settle(self, order, payment):
-        methods = self._methods(order.config_id)
-        if (not methods or not isinstance(payment, dict)
-                or type(payment.get('method')) is not int or methods[0]['id'] != payment['method']):
-            raise UserError('Select the configured Sahal payment method.')
-        if self.payment_id or order.payment_ids or order.state != 'draft':
-            raise UserError('Order already paid or closed.')
-        try:
-            amount = Decimal(str(payment.get('amount')))
-        except InvalidOperation:
-            raise UserError('Enter the amount received.')
-        if not amount.is_finite() or amount<=0 or amount!=Decimal(self.payload['total'])/100:
-            raise UserError('Payment must equal the submitted total.')
-        now = fields.Datetime.now()
-        order.add_payment(dict(pos_order_id=order.id,payment_method_id=payment['method'],
-                               amount=order.amount_total,payment_date=now))
-        order._process_saved_order(False)
-        if order.state not in ('paid','done','invoiced') or len(order.payment_ids)!=1:
-            raise UserError('Could not settle order.')
-        self.payment_id = order.payment_ids
-
     @api.model
-    def pay_takeaway(self, session_id, reference, employee_id, payment):
-        return self._decide(session_id, reference, employee_id, None, True, False, payment)
-
-    @api.model
-    def decide(self, session_id, reference, employee_id, pin, accept, table_id=False):
-        return self._decide(session_id, reference, employee_id, pin, accept, table_id, None)
-
-    def _decide(self, session_id, reference, employee_id, pin, accept, table_id, payment):
+    def assign_online(self, session_id, reference, employee_id, accept, table_id=False):
+        """Use the native register login. Never settle an order in the inbox."""
         session = self._session(session_id)
         config = session.config_id
         if type(employee_id)!=int or type(accept)!=bool:
@@ -171,75 +140,69 @@ class Online(models.Model):
                      fields.Domain('id','=',employee_id), limit=1)
         if not employee or employee in config.minimal_employee_ids or employee.company_id != config.company_id:
             raise AccessError('Employee not authorized for this register.')
-        # Only the stored order type can select the payment path.
-        if accept and row.payload['mode'] == 'takeaway':
-            if payment is None or table_id:
-                raise UserError('Select a payment method for this takeaway.')
-        else:
-            if payment is not None or not isinstance(pin, str) or len(pin) > 64:
-                raise AccessError('Invalid order action.')
-            now = fields.Datetime.now()
-            recent = row.attempt_time and row.attempt_time > now-timedelta(minutes=1)
-            if recent and row.attempts >= 5:
-                return {'error':'Too many incorrect PINs. Wait a minute.'}
-            if not employee.pin or not hmac.compare_digest(employee.pin.encode(), pin.encode()):
-                row.write(dict(attempts=row.attempts+1 if recent else 1,attempt_time=now))
-                return {'error':'Check employee permissions and PIN.'}
-        # Concurrent decisions conflict here, before creating POS or payment records.
-        row.write({'status':'accepted' if accept else 'rejected','employee_id':employee.id,
-                   'decided':fields.Datetime.now()})
+        if session.employee_id.id != employee.id:
+            raise AccessError('Cashier changed. Unlock the register again.')
+        if not accept and table_id:
+            raise UserError('A rejection cannot assign a table.')
+        # Lock in a consistent queue -> table order. Concurrent writes under
+        # REPEATABLE READ are retried by Odoo with a fresh transaction.
+        self.env.cr.execute("SELECT status FROM moonlight_online WHERE id=%s FOR UPDATE", (row.id,))
+        if self.env.cr.fetchone() != ('pending',):
+            raise UserError('Order already handled. Refresh Online Orders.')
+        order = row._accept(session, employee, table_id) if accept else None
+        row.write(dict(status='accepted' if accept else 'rejected',
+                       employee_id=employee.id, decided=fields.Datetime.now(),
+                       order_id=order.id if order else False))
         row.flush_recordset()
-        if accept:
-            order = row._accept(session,employee,table_id,payment)
-            row.order_id=order
         self.env.ref('moonlight_online.poll').sudo()._trigger()
         return row.order_id.id
 
     def _online_preset(self, config, takeaway):
         return config.default_preset_id.id if config.use_presets else False
 
-    def _accept(self,session,employee,table_id,payment):
+    def _accept(self, session, employee, table_id):
         data = self.payload
-        takeaway = data['mode']=='takeaway'
         config = session.config_id
-        if takeaway:
-            if table_id or not data.get('mobile'):
-                raise UserError('Takeaway requires a phone and no table.')
-        else:
-            if type(table_id)!=int:
-                raise UserError('Select an available table.')
-            self.env.cr.execute('UPDATE restaurant_table SET active=active WHERE id=%s',(table_id,))
-            if table_id not in self._free(config).ids:
-                raise UserError('Table unavailable. Refresh the floor.')
-        catalog = {x['id']:x for x in self.env.ref('moonlight_menu.settings')._snapshot()['items']}
+        if type(table_id) is not int or table_id not in config.floor_ids.table_ids.ids:
+            raise UserError('Select an available table on this register.')
+        self.env.cr.execute('UPDATE restaurant_table SET active=active WHERE id=%s', (table_id,))
+        if table_id not in self._free(config).ids:
+            raise UserError('Table unavailable. Select another table.')
+        catalog = {str(x['id']): x for x in self.env.ref('moonlight_menu.settings')._snapshot()['items']}
+        def note(obj):
+            value = obj.get('note') or obj.get('notes') or obj.get('customer_note') or ''
+            if not isinstance(value, str):
+                raise UserError('Invalid preparation note.')
+            return value
         lines = []
-        for item in data['items']:
-            product = catalog.get(item['id'])
-            if not product or round(product['price']*100)!=item['cents']:
+        items = data.get('items')
+        if not isinstance(items, list) or not 1 <= len(items) <= 50 or type(data.get('total')) is not int:
+            raise UserError('Invalid order. Refresh Online Orders.')
+        for item in items:
+            if not isinstance(item, dict) or type(item.get('quantity')) is not int or not 1 <= item['quantity'] <= 99:
+                raise UserError('Invalid product quantity.')
+            product = catalog.get(str(item.get('id')))
+            if not product or type(item.get('cents')) is not int or round(product['price']*100)!=item['cents']:
                 raise UserError('Price or availability changed. Confirm with customer and request a new order.')
-            p = self.env['product.product'].browse(item['id'])
+            p = self.env['product.product'].browse(product['id'])
             amount = item['quantity']*product['price']
             lines.append(Command.create(dict(product_id=p.id,qty=item['quantity'],price_unit=product['price'],
                 price_subtotal=amount,price_subtotal_incl=amount,full_product_name=product['name'],
+                customer_note=note(item),
                 uuid=str(uuid.uuid4()),tax_ids=[Command.set(p.taxes_id.filtered(lambda t:t.company_id==session.company_id).ids)])))
         ref, tracking = config._get_next_order_refs()
         order = self.env['pos.order'].create(dict(session_id=session.id,company_id=session.company_id.id,
             employee_id=employee.id,user_id=self.env.uid,table_id=table_id or False,lines=lines,
-            preset_id=self._online_preset(config, takeaway),
+            preset_id=self._online_preset(config, False),
             pos_reference=ref,tracking_number=tracking,uuid=str(uuid.uuid4()),
             pricelist_id=config.pricelist_id.id,amount_tax=0,amount_paid=0,amount_return=0,amount_total=0,
-            state='draft',floating_order_name=('Takeaway ' if takeaway else 'Online ')+self.reference))
+            state='draft',general_customer_note=note(data),floating_order_name='Online '+self.reference))
         for line in order.lines:
             line.write(line._compute_amount_line_all())
         order._compute_prices()
         if round(order.amount_total*100)!=data['total']:
             raise UserError('Register total differs from the submitted order. Review taxes and pricing.')
-        change = {'lines':{l.uuid:dict(uuid=l.uuid,product_id=l.product_id.id,name=l.full_product_name,
-                     basic_name=l.product_id.name,display_name=l.full_product_name,quantity=l.qty,note='',customer_note='')
-                     for l in order.lines},'metadata':{'serverDate':fields.Datetime.to_string(fields.Datetime.now())},'internal_note':'','general_customer_note':''}
-        order.last_order_preparation_change=json.dumps(change)
-        if takeaway:
-            self._settle(order,payment)
+        # Native Kitchen Print must see all new lines as unsent.
         return order
 
 

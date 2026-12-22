@@ -179,7 +179,9 @@ def main():
             check((MODULES|{'moonlight_online','moonlight_menu'}).issubset({r[0] for r in c.fetchall()}),'Missing modules on restart')
             for table in ('pos_order','restaurant_table','restaurant_floor','hr_employee','moonlight_history','res_users','product_template'):
                 c.execute('SELECT count(*) FROM '+table)
-                check(c.fetchone()[0]==COUNTS[table],table+' changed')
+                count = c.fetchone()[0]
+                # Normal POS testing adds orders after the one-time restore.
+                check(count >= COUNTS[table] if table == 'pos_order' else count == COUNTS[table], table+' changed')
             c.execute("SELECT store_fname,checksum FROM ir_attachment WHERE store_fname IS NOT NULL")
             rows=c.fetchall()
             for key,digest in rows:

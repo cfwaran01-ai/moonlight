@@ -1,9 +1,10 @@
 import {readFileSync} from 'node:fs';
 import {strict as assert} from 'node:assert';
 import vm from 'node:vm';
-let patchMethods, mounted, sound, plays=0;
+let floorMethods, patchMethods, mounted, sound, plays=0;
 let inbox={orders:[{id:'ML-A'}],tables:[],methods:[]};
 const source=readFileSync('addons/moonlight_online/static/src/inbox.js','utf8').replace(/^import .*;$/gm,'');
+class FloorScreen {setup(){} onClickTable(){return "native"}}
 class Navbar {setup(){}}
 class AudioContext {
  state='running';
@@ -11,9 +12,9 @@ class AudioContext {
  createOscillator(){return {frequency:{},connect:g=>g,start(){plays++},stop(){}}}
  createGain(){return {gain:{},connect(){}}}
 }
-vm.runInNewContext(source,{FormData: class { constructor(form) {return form.values;} }, Navbar,patch(base,methods){
- Object.setPrototypeOf(methods,base);patchMethods=methods;
-},useState:x=>x,onMounted:f=>mounted=f,onWillUnmount(){},window:{alert:msg=>alerts.push(msg),AudioContext,addEventListener:(e,f)=>sound=f},
+vm.runInNewContext(source,{FloorScreen,FormData: class { constructor(form) {return form.values;} }, Navbar,patch(base,methods){
+ Object.setPrototypeOf(methods,base);if(base===Navbar.prototype)patchMethods=methods;else floorMethods=methods;
+},useState:x=>x,onMounted:f=>mounted=f,onWillUnmount(){},window:{confirm:()=>true,alert:msg=>alerts.push(msg),AudioContext,addEventListener:(e,f)=>sound=f},
  AudioContext,document:{hidden:false},setInterval:()=>0});
 const view=Object.create(patchMethods);
 view.pos={config:{module_pos_hr:true,module_pos_restaurant:true},session:{id:1},getCashier:()=>({id:1}),
@@ -32,18 +33,47 @@ assert.equal(plays,2);
 console.log('Inbox refresh, popup and sound requests passed.');
 
 const alerts = [], calls = [];
-const form = {reportValidity:()=>true, values:new Map(), reset(){}};
-const event = {target:{closest:()=>form}};
-const order = {id:"ML-T", mode:"takeaway", total:405};
-view.refreshOnline = ()=>{};
-view.pos.data.orm.call = async (...args)=>{calls.push(args);return 42;};
-await view.decideOnline(event, order, true);
+const pos=view.pos;
+const floor=Object.assign(Object.create(floorMethods),{pos});
+const table={id:7,getOrder:()=>null};
+const item={id:'ML-T',mode:'takeaway'};
+view.refreshOnline=()=>{};
+view.ml.tables=[table];
+view.ml.orders=[item];
+pos.router={state:{}};
+pos.navigate=name=>pos.router.state.current=name;
+pos.setOrder=o=>pos.order=o;
+pos.isOrderSyncing=()=>false;
+pos.tableHasOrders=()=>false;
+pos.data.orm.call=async(...args)=>{calls.push(args);return 42};
+pos.data.loadServerOrders=async()=>[{id:42,uuid:'uuid',table_id:table}];
+assert.equal(await floor.onClickTable(table),'native');
+view.startOnline(item);
+assert.equal(pos.router.state.current,'FloorScreen');
+assert.equal(view.ml.open,false);
+floor.cancelOnline();
+assert.equal(view.ml.orders.length,1);
+assert.equal(view.ml.open,true);
+view.startOnline(item);
+await floor.onClickTable({id:9});
+pos.tableHasOrders=()=>true;
+await floor.onClickTable(table);
 assert.equal(calls.length,0);
-assert.equal(alerts.length,1);
-form.values.set("method","7");
-await Promise.all([view.decideOnline(event,order,true),view.decideOnline(event,order,true)]);
-assert.deepEqual(JSON.parse(JSON.stringify(calls)),[
-    ["moonlight.online","pay_takeaway",[1,"ML-T",1,{method:7,amount:"4.05"}]]
-]);
-assert.equal(alerts.length,1);
-console.log("Takeaway method, total, single confirmation and duplicate click checks passed.");
+pos.tableHasOrders=()=>false;
+await Promise.all([floor.onClickTable(table),floor.onClickTable(table)]);
+assert.deepEqual(JSON.parse(JSON.stringify(calls)),[['moonlight.online','assign_online',[1,'ML-T',1,true,7]]]);
+assert.equal(pos.order.id,42);
+assert.equal(pos.router.state.current,'ProductScreen');
+assert.equal(view.ml.orders.length,0);
+view.ml.orders=[item];
+view.startOnline(item);
+pos.data.orm.call=async()=>{throw new Error('offline')};
+await floor.onClickTable(table);
+assert.equal(view.ml.selection.id,item.id);
+assert.equal(view.ml.orders.length,1);
+floor.cancelOnline();
+pos.data.orm.call=async(...args)=>{calls.push(args);return false};
+await view.rejectOnline(item);
+assert.equal(view.ml.orders.length,0);
+assert.deepEqual(Array.from(calls[1][2]),[1,'ML-T',1,false,false]);
+console.log('Native navigation, cancel, occupied, duplicate, offline and rejection tests passed.');

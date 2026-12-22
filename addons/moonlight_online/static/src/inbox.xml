@@ -2,43 +2,40 @@
  <t t-name="moonlight_online.Navbar" t-inherit="point_of_sale.Navbar" t-inherit-mode="extension">
   <xpath expr="//div[hasclass('navbar-menu')]" position="inside">
    <button class="btn btn-primary text-nowrap" t-if="pos.config.module_pos_restaurant and pos.config.module_pos_hr"
-     t-on-click="() => {this.ml.open = true; this.refreshOnline()}">Online Orders <span class="badge bg-dark" t-esc="ml.orders.length"/></button>
+     t-att-disabled="ml.busy or !!ml.selection" t-on-click="() => {this.ml.open = true; this.refreshOnline()}">Online Orders <span class="badge bg-dark" t-esc="ml.orders.length"/></button>
   </xpath>
   <xpath expr="//div[hasclass('pos-topheader')]" position="after">
    <div t-if="ml.open and pos.getCashier()" class="position-fixed top-0 end-0 bg-view shadow p-3 overflow-auto" style="width:min(460px,100vw);max-height:95vh;z-index:1040" role="dialog" aria-label="Online orders">
     <div class="d-flex justify-content-between"><h3>Online Orders</h3><button class="btn btn-secondary" t-on-click="() => this.ml.open = false">Close</button></div>
     <p t-if="ml.error" t-esc="ml.error" class="text-danger"/>
     <p t-if="!ml.orders.length and !ml.error">No pending orders</p>
-    <form class="border rounded p-3 my-2" t-foreach="ml.orders" t-as="o" t-key="o.id" t-on-submit.prevent="(ev) => this.decideOnline(ev,o,ml.rejecting !== o.id)">
+    <article class="border rounded p-3 my-2" t-foreach="ml.orders" t-as="o" t-key="o.id">
       <strong t-esc="o.id"/> · <t t-esc="onlineTime(o.created)"/>
       <p><t t-esc="o.mode==='dine'?'Dine-in':'Takeaway'"/> · <t t-esc="o.name"/> <t t-esc="o.mobile"/></p>
-      <div t-foreach="o.items" t-as="line" t-key="line.id"><t t-esc="line.quantity"/> × <t t-esc="line.name"/> · $<t t-esc="(line.cents/100).toFixed(2)"/></div>
-      <strong>Total $<t t-esc="(o.total/100).toFixed(2)"/></strong>
-      <select t-if="o.mode==='dine'" class="form-select my-2" name="table">
-        <option value="">Select available table</option>
-        <option t-foreach="ml.tables" t-as="table" t-key="table.id" t-att-value="table.id" t-esc="table.name"/>
-      </select>
-      <div t-elif="ml.rejecting !== o.id">
-       <label>Payment method</label>
-       <select class="form-select" name="method">
-        <option value="">Choose payment method</option>
-        <option t-foreach="ml.methods" t-as="method" t-key="method.id" t-att-value="method.id" t-esc="method.name"/>
-       </select>
-       <p class="my-2">Amount due <strong>$<t t-esc="(o.total/100).toFixed(2)"/></strong></p>
+      <div t-foreach="o.items" t-as="line" t-key="line_index">
+        <t t-esc="line.quantity"/> × <t t-esc="line.name"/> · $<t t-esc="(line.cents/100).toFixed(2)"/>
+        <small class="d-block text-muted" t-esc="line.note || line.notes || line.customer_note || ''"/>
       </div>
-      <input t-if="o.mode==='dine' or ml.rejecting === o.id" class="form-control my-2" name="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Employee PIN" required="required"/>
-      <t t-if="ml.rejecting === o.id">
-       <button type="submit" class="btn btn-danger" t-att-disabled="ml.busy">Confirm rejection</button>
-       <button type="button" class="btn btn-secondary ms-2" t-on-click="() => this.ml.rejecting = null">Cancel</button>
-      </t>
-      <t t-else="">
-       <button type="submit" class="btn btn-primary" t-att-disabled="ml.busy">
-        <t t-esc="o.mode==='takeaway' ? 'Confirm payment' : 'Accept'"/>
-       </button>
-       <button type="button" class="btn btn-danger ms-2" t-att-disabled="ml.busy" t-on-click="(ev) => o.mode==='takeaway' ? this.ml.rejecting = o.id : this.decideOnline(ev,o,false)">Reject</button>
-      </t>
-    </form>
+      <p t-esc="o.note || o.notes || o.customer_note || ''"/>
+      <strong>Total $<t t-esc="(o.total/100).toFixed(2)"/></strong>
+      <div class="d-flex gap-2 mt-2">
+        <button class="btn btn-primary flex-fill" t-att-disabled="ml.busy" t-on-click="() => this.startOnline(o)">Accept</button>
+        <button class="btn btn-danger flex-fill" t-att-disabled="ml.busy" t-on-click="() => this.rejectOnline(o)">Reject</button>
+      </div>
+    </article>
    </div>
+  </xpath>
+ </t>
+ <t t-name="moonlight_online.Floor" t-inherit="pos_restaurant.FloorScreen" t-inherit-mode="extension">
+  <xpath expr="//div[hasclass('floor-selector')]/.." position="before">
+   <div t-if="pos.mlInbox?.selection" class="d-flex align-items-center gap-2 px-3 py-2 bg-primary text-white">
+    <strong class="flex-grow-1">Select a table for this online order. <t t-esc="pos.mlInbox.selection.id"/></strong>
+    <button class="btn btn-light" t-att-disabled="pos.mlInbox.busy" t-on-click="cancelOnline">Cancel</button>
+   </div>
+  </xpath>
+  <xpath expr="//div[hasclass('floor-table')]" position="attributes">
+   <attribute name="t-att-aria-disabled">pos.mlInbox?.selection and (pos.mlInbox.busy or mlBlocked(table)) ? 'true' : 'false'</attribute>
+   <attribute name="t-attf-class" add="{{pos.mlInbox?.selection and mlBlocked(table) ? 'opacity-50' : ''}}" separator=" "/>
   </xpath>
  </t>
 </templates>

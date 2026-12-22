@@ -54,18 +54,16 @@ with sync_playwright() as p:
         popup.wait_for(timeout=20000)
         assert 'ML-BROWSER' in popup.inner_text()
         assert 'Tea CI' in popup.inner_text()
-        assert popup.locator('select[name=table]').count()==1
-        takeaway=popup.locator('form').filter(has_text='ML-TAKEAWAY')
-        assert 'Amount due $4.05' in takeaway.inner_text()
-        assert takeaway.locator('input').count()==0
-        assert takeaway.get_by_text('Confirm payment').is_visible()
-        dine=popup.locator('form').filter(has_text='ML-BROWSER')
-        dine.locator('[name=pin]').fill(os.environ['ML_CI_CODE'])
-        dine.get_by_text('Reject',exact=True).click()
-        dine.wait_for(state='detached')
-        takeaway.get_by_text('Reject',exact=True).click()
-        takeaway.locator('[name=pin]').fill(os.environ['ML_CI_CODE'])
-        takeaway.get_by_text('Confirm rejection',exact=True).click()
+        assert popup.locator('select,input').count()==0
+        for ref in ['ML-TAKEAWAY','ML-BROWSER']:
+            card=popup.locator('article').filter(has_text=ref)
+            assert card.locator('button').all_text_contents()==['Accept','Reject']
+            card.get_by_text('Accept',exact=True).click()
+            page.locator('.floor-screen').get_by_text('Select a table',exact=False).wait_for()
+            page.locator('.floor-screen').get_by_text('Cancel',exact=True).click()
+            page.once('dialog',lambda dialog:dialog.accept())
+            card.get_by_text('Reject',exact=True).click()
+            card.wait_for(state='detached')
         popup.get_by_text('No pending orders').wait_for(timeout=15000)
         print('ONLINE_BROWSER_OK')
     except Exception:
