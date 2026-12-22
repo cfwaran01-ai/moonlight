@@ -111,6 +111,7 @@ def verify(c):
 
 
 def main():
+    drive_secret = os.environ.pop("ML_DRIVE_OAUTH", "")
     import psycopg2
     os.umask(0o077)
     check(ROOT.is_mount() and os.environ['PGHOST']=='restore-db.railway.internal','Isolation check')
@@ -217,6 +218,9 @@ def main():
         with open('/usr/local/bin/menu_bridge.py') as script:
             server = subprocess.Popen(args)
             bridge = subprocess.Popen(['odoo','shell',*args[1:],'--no-http'],stdin=script)
+            if drive_secret:
+                from drive_backup import start
+                start(drive_secret)
             def stop(*_):
                 for child in (bridge, server):
                     if child.poll() is None:
@@ -233,3 +237,4 @@ def main():
 
 if __name__=='__main__':
     main()
+
