@@ -19,6 +19,26 @@ class Employee(models.Model):
         'employee_id', 'floor_id', string='Allowed Floors', groups=ADMIN, copy=False)
     ml_all_floors = fields.Boolean('Allow All Floors', groups=ADMIN, copy=False)
 
+    def _ml_check_permissions(self, values):
+        if self.env.su or not {'ml_floor_ids','ml_all_floors'}.intersection(values):
+            return
+        if not self.env.user.has_group(ADMIN):
+            raise AccessError('Only administrators can assign floors.')
+        if request and request.session.get(KEY):
+            login = principal(self.env)
+            if not login or not login[1].user_id or not login[1].user_id._has_group(ADMIN):
+                raise AccessError('Administrator PIN required.')
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            self._ml_check_permissions(vals)
+        return super().create(vals_list)
+
+    def write(self, vals):
+        self._ml_check_permissions(vals)
+        return super().write(vals)
+
     def _ml_floors(self, config):
         self.ensure_one()
         if not self.active or self.company_id != config.company_id:
@@ -72,12 +92,12 @@ def principal(env):
 
 
 def scope(env):
-    if not request or env.su:
+    if env.su:
         return None
     login = principal(env)
     if login:
         return login[2].ids
-    if request.session.get(KEY) or request.httprequest.headers.get('X-Moonlight-Floor'):
+    if request and (request.session.get(KEY) or request.httprequest.headers.get('X-Moonlight-Floor')):
         return []
     if env.user.has_group(ADMIN) or not env.user.has_group('point_of_sale.group_pos_user'):
         return None
@@ -116,7 +136,7 @@ class Rule(models.Model):
     def _compute_domain(self, model_name, mode='read'):
         # Keep the employee-specific part outside the native uid-based cache.
         domain = super()._compute_domain(model_name, mode)
-        if model_name in PATHS and not self.env.su and request:
+        if model_name in PATHS and not self.env.su:
             domain = Domain(domain) & restrict(self.env, model_name)
         return domain
 
@@ -208,6 +228,14 @@ class Order(models.Model):
         return super().write(vals)
 
     @api.model
+    def _get_open_order(self, order):
+        existing = super()._get_open_order(order)
+        if existing and existing.uuid != order.get('uuid') and self.env['moonlight.online'].sudo().search_count(
+                [('order_id','=',existing.id)]):
+            raise UserError('Online order already at this table. Refresh before editing.')
+        return existing
+
+    @api.model
     def sync_from_ui(self, orders):
         if request:
             login = principal(self.env)
@@ -244,3 +272,33 @@ class Kitchen(models.Model):
 
     def _scope(self):
         return list(Domain(super()._scope()) & restrict(self.env,'pos.order'))
+
+
+class Line(models.Model):
+    _inherit = 'pos.order.line'
+
+    def write(self, vals):
+        if vals.get('order_id'):
+            self.env['pos.order'].browse(vals['order_id']).check_access('write')
+        return super().write(vals)
+
+
+class Payment(models.Model):
+    _inherit = 'pos.payment'
+
+    def write(self, vals):
+        if vals.get('pos_order_id'):
+            self.env['pos.order'].browse(vals['pos_order_id']).check_access('write')
+        return super().write(vals)
+
+
+class PrintBatch(models.Model):
+    _inherit = 'moonlight.print.batch'
+
+    @api.model
+    def history(self, offset=0):
+        if scope(self.env) is not None:
+            login = principal(self.env)
+            if not login or not login[1].user_id or not login[1].user_id._has_group(ADMIN):
+                raise AccessError('Administrator access required.')
+        return super().history(offset)

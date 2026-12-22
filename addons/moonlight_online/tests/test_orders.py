@@ -186,3 +186,40 @@ class TestOnline(TestPoSCommon):
             self.queue.assign_online(sid,'A',self.staff.id,True,self.table.id,key)
         self.row.claim_until = fields.Datetime.subtract(fields.Datetime.now(),minutes=1)
         self.assertTrue(self._decide('A'))
+
+    def test_pin_switch_and_orm_rules(self):
+        from types import SimpleNamespace
+        second_floor = self.env['restaurant.floor'].sudo().create(dict(name='Nimcaan',pos_config_ids=[Command.link(self.config.id)]))
+        second_table = self.env['restaurant.table'].sudo().create(dict(table_number=22,floor_id=second_floor.id))
+        second = self.env['hr.employee'].sudo().create(dict(name='Nimcaan',company_id=self.company.id,
+            pin='307827',ml_floor_ids=[Command.link(second_floor.id)]))
+        self.config.sudo().basic_employee_ids = [Command.link(second.id)]
+        self.staff.name = 'Khadar'
+        headers = {}
+        mock = SimpleNamespace(session={},httprequest=SimpleNamespace(headers=headers))
+        admin = self.env.ref('base.user_admin')
+        admin.sudo().company_ids = [Command.link(self.company.id)]
+        session = self.pos_session.with_user(admin).with_context(allowed_company_ids=[self.company.id])
+        with patch('odoo.addons.moonlight_online.floors.request', mock):
+            def unlock(staff):
+                grant = session.ml_floor_unlock(staff.pin,staff.id)
+                headers['X-Moonlight-Floor'] = grant['token']
+                return grant['token']
+            self.assertFalse(session.ml_floor_unlock('0000',self.staff.id))
+            token = unlock(self.staff)
+            tables = session.env['restaurant.table']
+            domain = [('id','in',[self.table.id,second_table.id])]
+            self.assertEqual(tables.search(domain).ids,[self.table.id])
+            with self.assertRaises(AccessError):
+                session.env['pos.order']._ml_target(second_table.id)
+            with self.assertRaises(AccessError):
+                session.env['hr.employee'].browse(self.staff.id).write({'ml_all_floors':True})
+            unlock(second)
+            self.assertEqual(tables.search(domain).ids,[second_table.id])
+            second.ml_all_floors = True
+            self.assertEqual(set(tables.search(domain).ids),{self.table.id,second_table.id})
+            second.write(dict(ml_all_floors=False,ml_floor_ids=[Command.clear()]))
+            self.assertFalse(tables.search(domain))
+            self.assertFalse(session.ml_floor_unlock(second.pin,second.id))
+            headers['X-Moonlight-Floor'] = token
+            self.assertFalse(tables.search(domain))

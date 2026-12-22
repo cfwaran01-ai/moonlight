@@ -87,7 +87,8 @@ async function unlock(view, pin) {
 }
 patch(LoginScreen.prototype, {
     async selectCashier(pin=false, login=false) {
-        if (!access || !login) return super.selectCashier(...arguments);
+        if (!access) return super.selectCashier(...arguments);
+        if (!login) return false;
         this.state.pin = "";
         const field = document.querySelector('.screen-login input');
         if (field) field.value = "";
@@ -123,6 +124,7 @@ patch(PosStore.prototype, {
             sessionStorage.removeItem(key);
             this.data.orm.call("pos.session","ml_floor_lock",[[this.session.id]]).catch(()=>{});
             token = '';
+            reload(false);
         }
         return super.resetCashier(...arguments);
     },
