@@ -10,7 +10,7 @@
     <p t-if="ml.error" t-esc="ml.error" class="text-danger"/>
     <p t-if="!ml.orders.length and !ml.error">No pending orders</p>
     <article class="border rounded p-3 my-2" t-foreach="ml.orders" t-as="o" t-key="o.id">
-      <strong t-esc="o.id"/> · <t t-esc="onlineTime(o.created)"/>
+      <strong t-esc="o.display_number"/> · <t t-esc="onlineTime(o.created)"/>
       <p><t t-esc="o.mode==='dine'?'Dine-in':'Takeaway'"/> · <t t-esc="o.name"/> <t t-esc="o.mobile"/></p>
       <div t-foreach="o.items" t-as="line" t-key="line_index">
         <t t-esc="line.quantity"/> × <t t-esc="line.name"/> · $<t t-esc="(line.cents/100).toFixed(2)"/>
@@ -29,7 +29,7 @@
  <t t-name="moonlight_online.Floor" t-inherit="pos_restaurant.FloorScreen" t-inherit-mode="extension">
   <xpath expr="//div[hasclass('floor-selector')]/.." position="before">
    <div t-if="pos.mlInbox?.selection" class="d-flex align-items-center gap-2 px-3 py-2 bg-primary text-white">
-    <strong class="flex-grow-1">Select a table for this online order. <t t-esc="pos.mlInbox.selection.id"/></strong>
+    <strong class="flex-grow-1">Select a table for this online order. <t t-esc="pos.mlInbox.selection.display_number"/></strong>
     <button class="btn btn-light" t-att-disabled="pos.mlInbox.busy" t-on-click="cancelOnline">Cancel</button>
    </div>
   </xpath>

@@ -68,12 +68,12 @@ patch(Navbar.prototype, {
             window.alert("Finish editing or transferring before assigning an online order.");
             return;
         }
-        this.ml.selection = {id: item.id, employee: this.pos.getCashier().id};
+        this.ml.selection = {id: item.id, display_number: item.display_number, employee: this.pos.getCashier().id};
         this.ml.open = false;
         this.pos.navigate("FloorScreen");
     },
     rejectOnline(item) {
-        if (!this.ml.busy && window.confirm("Reject online order " + item.id + "?")) {
+        if (!this.ml.busy && window.confirm("Reject online order " + item.display_number + "?")) {
             return this.finishOnline(item, null);
         }
     },

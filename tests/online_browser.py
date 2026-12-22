@@ -19,9 +19,9 @@ cfg=env['pos.config'].create(dict(name='Online CI',module_pos_restaurant=True,mo
 session=env['pos.session'].with_user(admin).create(dict(config_id=cfg.id))
 session.set_opening_control(0,None)
 env.ref('moonlight_menu.settings').write(dict(register_id=cfg.id,enabled=True))
-env['moonlight.online'].create(dict(reference='ML-BROWSER',payload=dict(id='ML-BROWSER',created=1700000000000,
+env['moonlight.online'].create(dict(reference='ML-BROWSER',payload=dict(id='ML-BROWSER',number=1,created=1700000000000,
     mode='dine',mobile='',name='Test Customer',total=400,items=[dict(id=1,name='Tea CI',quantity=2,cents=200)])))
-env['moonlight.online'].create(dict(reference='ML-TAKEAWAY',payload=dict(id='ML-TAKEAWAY',created=1700000000000,
+env['moonlight.online'].create(dict(reference='ML-TAKEAWAY',payload=dict(id='ML-TAKEAWAY',number=2,created=1700000000000,
     mode='takeaway',mobile='0000000000',name='Test Customer',total=405,items=[dict(id=1,name='Tea CI',quantity=1,cents=405)])))
 env.cr.commit()
 print('REGISTER',cfg.id)
@@ -52,10 +52,10 @@ with sync_playwright() as p:
             page.wait_for_timeout(350)
             code.press('Enter')
         popup.wait_for(timeout=20000)
-        assert 'ML-BROWSER' in popup.inner_text()
+        assert '#0001' in popup.inner_text() and 'ML-' not in popup.inner_text()
         assert 'Tea CI' in popup.inner_text()
         assert popup.locator('select,input').count()==0
-        for ref in ['ML-TAKEAWAY','ML-BROWSER']:
+        for ref in ['#0002','#0001']:
             card=popup.locator('article').filter(has_text=ref)
             assert card.locator('button').all_text_contents()==['Accept','Reject']
             card.get_by_text('Accept',exact=True).click()

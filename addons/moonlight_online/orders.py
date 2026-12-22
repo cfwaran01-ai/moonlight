@@ -105,6 +105,14 @@ class Online(models.Model):
             ('state','not in',('paid','done','invoiced','cancel'))]).table_id
         return tables - occupied - grouped
 
+    def _display_number(self):
+        self.ensure_one()
+        number = self.payload.get('number')
+        if type(number) is int and number > 0:
+            return f'#{number:04d}'
+        # Pre-upgrade orders never received a daily number.
+        return 'Order …' + self.reference[-4:]
+
     @api.model
     def inbox(self, session_id):
         session = self._session(session_id)
@@ -114,7 +122,7 @@ class Online(models.Model):
         if self.env.cr.fetchone()[0]:
             queue._exchange()
         pending = queue.search([('status','=','pending')])
-        return {'orders':pending.mapped('payload'),
+        return {'orders':[dict(row.payload, display_number=row._display_number()) for row in pending],
                 'tables':[{'id':t.id,'name':t.display_name} for t in self._free(session.config_id)]}
 
     def _methods(self, config):
@@ -196,7 +204,7 @@ class Online(models.Model):
             preset_id=self._online_preset(config, False),
             pos_reference=ref,tracking_number=tracking,uuid=str(uuid.uuid4()),
             pricelist_id=config.pricelist_id.id,amount_tax=0,amount_paid=0,amount_return=0,amount_total=0,
-            state='draft',general_customer_note=note(data),floating_order_name='Online '+self.reference))
+            state='draft',general_customer_note=note(data),floating_order_name='Online '+self._display_number()))
         for line in order.lines:
             line.write(line._compute_amount_line_all())
         order._compute_prices()

@@ -43,8 +43,14 @@ class TestOnline(TestPoSCommon):
         return self.queue.assign_online(self.pos_session.id,ref,self.staff.id,accept,self.table.id if accept else False)
 
     def test_dine(self):
-        self.assertEqual(len(self.queue.inbox(self.pos_session.id)['orders']),1)
+        self.row.payload = dict(self.row.payload, number=42)
+        inbox = self.queue.inbox(self.pos_session.id)['orders']
+        self.assertEqual(len(inbox),1)
+        self.assertEqual(inbox[0]['display_number'], '#0042')
+        self.assertEqual(inbox[0]['id'], 'A')
         order = self.env['pos.order'].browse(self._decide('A'))
+        self.assertEqual(order.floating_order_name, 'Online #0042')
+        self.assertEqual(self.row.reference, 'A')
         if self.workspace:
             self.assertEqual(order.preset_id, self.env.ref('moonlight_workspace.dine'))
         self.assertEqual(order.table_id,self.table)
