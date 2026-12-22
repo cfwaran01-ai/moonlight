@@ -1,0 +1,17 @@
+name: Restaurant access regression
+on:
+  push:
+    branches: [feat/employee-floor-access-odoo19]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  odoo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node tests/floor_client.mjs && node tests/online_client.mjs
+      - run: docker build --progress=plain --target payment_checks -f deployment/Dockerfile .
