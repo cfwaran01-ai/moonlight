@@ -1,16 +1,16 @@
 <templates xml:space="preserve">
  <t t-name="moonlight_online.Navbar" t-inherit="point_of_sale.Navbar" t-inherit-mode="extension">
-  <xpath expr="//div[hasclass('navbar-menu')]" position="inside">
-   <button class="btn btn-primary text-nowrap" t-if="pos.mlOnlineAllowed"
-     t-att-disabled="ml.busy or !!ml.selection" t-on-click="() => {this.ml.open = true; this.refreshOnline()}">Online Orders <span class="badge bg-dark" t-esc="ml.orders.length"/></button>
+  <xpath expr="//button[hasclass('orders-button')]" position="inside">
+   <span class="badge bg-danger ms-1" t-if="pos.mlOnlineAllowed and ml.orders.length" t-esc="ml.orders.length" title="Pending online orders"/>
   </xpath>
-  <xpath expr="//div[hasclass('pos-topheader')]" position="after">
-   <div t-if="ml.open and pos.mlOnlineAllowed" class="position-fixed top-0 end-0 bg-view shadow p-3 overflow-auto" style="width:min(460px,100vw);max-height:95vh;z-index:1040" role="dialog" aria-label="Online orders">
-    <div class="d-flex justify-content-between"><h3>Online Orders</h3><button class="btn btn-secondary" t-on-click="() => this.ml.open = false">Close</button></div>
-    <p t-if="ml.error" t-esc="ml.error" class="text-danger"/>
-    <p t-if="!ml.orders.length and !ml.error">No pending orders</p>
-    <article class="border rounded p-3 my-2" t-foreach="ml.orders" t-as="o" t-key="o.id">
-      <strong t-esc="o.display_number"/> · <t t-esc="onlineTime(o.created)"/>
+ </t>
+ <t t-name="moonlight_online.Tickets" t-inherit="point_of_sale.TicketScreen" t-inherit-mode="extension">
+  <xpath expr="//div[hasclass('orders')]" position="before">
+   <div t-if="pos.mlOnlineAllowed and mlInbox and (mlInbox.orders.length or mlInbox.error)" class="px-3 py-2 border-bottom overflow-auto flex-shrink-0" style="max-height:50vh" aria-label="Online orders">
+    <h4>Online orders waiting</h4>
+    <p t-if="mlInbox.error" t-esc="mlInbox.error" class="text-danger"/>
+    <article class="border rounded p-3 my-2" t-foreach="mlInbox.orders" t-as="o" t-key="o.id">
+      <strong t-esc="o.display_number"/> · <t t-esc="new Date(o.created).toLocaleString()"/>
       <p><t t-esc="o.mode==='dine'?'Dine-in':'Takeaway'"/> · <t t-esc="o.name"/> <t t-esc="o.mobile"/></p>
       <div t-foreach="o.items" t-as="line" t-key="line_index">
         <t t-esc="line.quantity"/> × <t t-esc="line.name"/> · $<t t-esc="(line.cents/100).toFixed(2)"/>
@@ -19,8 +19,8 @@
       <p t-esc="o.note || o.notes || o.customer_note || ''"/>
       <strong>Total $<t t-esc="(o.total/100).toFixed(2)"/></strong>
       <div class="d-flex gap-2 mt-2">
-        <button class="btn btn-primary flex-fill" t-att-disabled="ml.busy" t-on-click="() => this.startOnline(o)">Accept</button>
-        <button class="btn btn-danger flex-fill" t-att-disabled="ml.busy" t-on-click="() => this.rejectOnline(o)">Reject</button>
+        <button class="btn btn-primary flex-fill" t-att-disabled="mlInbox.busy" t-on-click="() => this.pos.mlStart(o)">Accept</button>
+        <button class="btn btn-danger flex-fill" t-att-disabled="mlInbox.busy" t-on-click="() => this.pos.mlReject(o)">Reject</button>
       </div>
     </article>
    </div>

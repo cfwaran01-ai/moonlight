@@ -2,6 +2,7 @@
 import { FloorScreen } from "@pos_restaurant/app/screens/floor_screen/floor_screen";
 import { patch } from "@web/core/utils/patch";
 import { Navbar } from "@point_of_sale/app/components/navbar/navbar";
+import { TicketScreen } from "@point_of_sale/app/screens/ticket_screen/ticket_screen";
 import { useState, onMounted, onWillUnmount } from "@odoo/owl";
 
 patch(Navbar.prototype, {
@@ -9,6 +10,8 @@ patch(Navbar.prototype, {
         super.setup(...arguments);
         this.ml = useState({orders: [], tables: [], selection: null, open: false, error: "", busy: false});
         this.pos.mlInbox = this.ml;
+        this.pos.mlStart = item => this.startOnline(item);
+        this.pos.mlReject = item => this.rejectOnline(item);
         this.pos.mlRelease = () => this.releaseSelection();
         this.pos.mlAssignTable = table => this.finishOnline(this.ml.selection, table);
         const enableSound = () => {
@@ -161,5 +164,12 @@ patch(FloorScreen.prototype, {
         if (inbox.busy) return;
         inbox.open = true;
         return this.pos.mlRelease();
+    },
+});
+
+patch(TicketScreen.prototype, {
+    setup() {
+        super.setup(...arguments);
+        this.mlInbox = this.pos.mlInbox && useState(this.pos.mlInbox);
     },
 });
