@@ -26,8 +26,10 @@ with sync_playwright() as p:
         frame = page.locator(".moonlight-saver-brand").screenshot()
         page.evaluate("document.getAnimations().forEach(a => a.currentTime = 5400)")
         assert frame != page.locator(".moonlight-saver-brand").screenshot()
+        # Reset the explicit Web Animations API pause before testing the CSS preference.
+        page.reload()
         page.emulate_media(reduced_motion="reduce")
-        assert page.evaluate("document.getAnimations().length === 0")
+        page.wait_for_function("document.getAnimations().length === 0", timeout=3000)
         page.emulate_media(reduced_motion="no-preference")
         print("SAVER_PASS", width, height)
     browser.close()
