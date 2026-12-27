@@ -4,6 +4,13 @@ import vm from 'node:vm';
 const source = readFileSync('addons/moonlight_online/static/src/access.js','utf8').replace(/^import .*;$/gm,'');
 class PosData {setup(){} get databaseName(){return 'register'}}
 class PosStore {
+    resetCashier(){this.cashier=false}
+    async closePos(){
+        this.resetCashier();
+        this.navigate("LoginScreen");
+        if(await this.pushOrdersWithClosingPopup()) this.redirectToBackend();
+    }
+    redirectToBackend(){redirects.push("backend")}
     setCashier(e){this.cashier=e}
     getCashier(){return this.cashier}
     setTable(t){return t}
@@ -81,3 +88,34 @@ for (const [employee,floors,next] of [[1,[1],{employee:2,floors:[2]}],
     assert.throws(()=>store.setOrder(orders[0]),/denied/);
 }
 console.log('Revocation during a failed cache save passed for Khadar, Nimcaan and admin.');
+
+for (const mode of ['backend','offline','lock','error']) {
+    redirects.length=0;
+    const data=new PosData();
+    data.orm={call:async (_,method)=>{
+        if(method==='ml_floor_lock') redirects.push('lock');
+        return {employee:1,floors:[1],online:true};
+    }};
+    await data.setup({},data);
+    store.data=data;
+    store.session={id:2};
+    store.setCashier({id:1});
+    store.navigate=page=>redirects.push(page);
+    store.pushOrdersWithClosingPopup=async()=>{
+        assert.equal(store.getCashier(),false);
+        redirects.push('sync');
+        if(mode==='error') throw new Error('sync error');
+        return mode==='backend';
+    };
+    if(mode==='lock'){
+        store.resetCashier();
+        assert.deepEqual(redirects,['lock','/pos/ui/4/login']);
+    } else {
+        if(mode==='error') await assert.rejects(store.closePos(),/sync error/);
+        else await store.closePos();
+        assert.deepEqual(redirects,['LoginScreen','sync','lock',mode==='backend'?'backend':'/pos/ui/4/login']);
+    }
+    assert.equal(store.getOpenOrders().length,0);
+    assert.equal(storage.has('connected_cashier_4'),false);
+}
+console.log('Backend exit, failed sync, exceptions and PIN lock passed.');

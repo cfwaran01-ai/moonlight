@@ -119,13 +119,43 @@ patch(PosStore.prototype, {
         if (access && (!employee || employee.id!==access.employee)) return;
         return super.setCashier(...arguments);
     },
+    async closePos() {
+        if (switching) return;
+        if (!access?.employee || !this.cashier) return super.closePos(...arguments);
+        // Odoo resets the cashier before syncing. Keep the floor token for
+        // that sync and let Odoo decide whether exit succeeded.
+        switching = true;
+        this.mlClosing = true;
+        this.mlBackendRequested = false;
+        try {
+            await super.closePos(...arguments);
+        } finally {
+            try {
+                await this.mlLockFloor();
+                if (this.mlBackendRequested) super.redirectToBackend();
+                else reload(false);
+            } finally {
+                this.mlClosing = false;
+                switching = false;
+            }
+        }
+    },
+    redirectToBackend() {
+        if (this.mlClosing) this.mlBackendRequested = true;
+        else return super.redirectToBackend(...arguments);
+    },
+    mlLockFloor() {
+        this.mlRelease?.();
+        access = {...access, employee:false, floors:[]};
+        sessionStorage.removeItem(key);
+        sessionStorage.removeItem(cashierKey);
+        const lock = this.data.orm.call("pos.session","ml_floor_lock",[[this.session.id]]);
+        token = "";
+        return lock.catch(()=>{});
+    },
     resetCashier() {
-        if (access?.employee && this.cashier) {
-            this.mlRelease?.();
-            access = {...access, employee:false, floors:[]};
-            sessionStorage.removeItem(key);
-            this.data.orm.call("pos.session","ml_floor_lock",[[this.session.id]]).catch(()=>{});
-            token = '';
+        if (!this.mlClosing && access?.employee && this.cashier) {
+            this.mlLockFloor();
             reload(false);
         }
         return super.resetCashier(...arguments);
