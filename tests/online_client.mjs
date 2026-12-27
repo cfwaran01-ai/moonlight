@@ -1,10 +1,11 @@
 import {readFileSync} from 'node:fs';
 import {strict as assert} from 'node:assert';
 import vm from 'node:vm';
-let floorMethods, patchMethods, mounted, sound, plays=0;
+let ticketMethods, floorMethods, patchMethods, mounted, sound, plays=0;
 let inbox={orders:[{id:'ML-A'}],tables:[],methods:[]};
 const source=readFileSync('addons/moonlight_online/static/src/inbox.js','utf8').replace(/^import .*;$/gm,'');
 class FloorScreen {setup(){} onClickTable(){return "native"}}
+class TicketScreen {setup(){}}
 class Navbar {setup(){}}
 class AudioContext {
  state='running';
@@ -12,14 +13,20 @@ class AudioContext {
  createOscillator(){return {frequency:{},connect:g=>g,start(){plays++},stop(){}}}
  createGain(){return {gain:{},connect(){}}}
 }
-vm.runInNewContext(source,{FloorScreen,FormData: class { constructor(form) {return form.values;} }, Navbar,patch(base,methods){
- Object.setPrototypeOf(methods,base);if(base===Navbar.prototype)patchMethods=methods;else floorMethods=methods;
+vm.runInNewContext(source,{TicketScreen,FloorScreen,FormData: class { constructor(form) {return form.values;} }, Navbar,patch(base,methods){
+ Object.setPrototypeOf(methods,base);
+ if(base===Navbar.prototype)patchMethods=methods;
+ else if(base===FloorScreen.prototype)floorMethods=methods;
+ else if(base===TicketScreen.prototype)ticketMethods=methods;
 },useState:x=>x,onMounted:f=>mounted=f,onWillUnmount(){},window:{confirm:()=>true,alert:msg=>alerts.push(msg),AudioContext,addEventListener:(e,f)=>sound=f},
  AudioContext,document:{hidden:false},setInterval:()=>0});
 const view=Object.create(patchMethods);
 view.pos={mlOnlineAllowed:true,config:{module_pos_hr:true,module_pos_restaurant:true},session:{id:1},getCashier:()=>({id:1}),
  data:{orm:{call:async()=>inbox}}};
 view.setup();mounted();sound();
+const ticket=Object.assign(Object.create(ticketMethods),{pos:view.pos});
+ticket.setup();
+assert.equal(ticket.mlInbox,view.ml);
 await new Promise(resolve=>setImmediate(resolve));
 assert.equal(view.ml.open,true);assert.equal(view.ml.orders.length,1);
 view.ml.open=false;
@@ -30,7 +37,7 @@ await view.refreshOnline();
 assert.equal(plays,2);assert.equal(view.ml.open,true);
 await view.refreshOnline();
 assert.equal(plays,2);
-console.log('Inbox refresh, popup and sound requests passed.');
+console.log('Inbox refresh, TicketScreen state and sound requests passed.');
 
 const alerts = [], calls = [];
 const pos=view.pos;

@@ -6,14 +6,16 @@ class PosData {setup(){} get databaseName(){return 'register'}}
 class PosStore {
     setCashier(e){this.cashier=e}
     getCashier(){return this.cashier}
+    setTable(t){return t}
     setOrder(o){return o}
     transferOrder(){return true}
     getOpenOrders(){return orders}
 }
-const orders=[1,2,3,4].map(id=>({table_id:{floor_id:{id}}}));
+const orders=Array.from({length:96},(_,i)=>({table_id:{id:i+1,floor_id:{id:1+Math.floor(i/24)}}}));
+const redirects=[];
 let listener;
 const storage = new Map();
-vm.runInNewContext(source,{PosStore,PosData,LoginScreen:class{},CashierName:class{},FloorScreen:class{},
+vm.runInNewContext(source,{window:{location:{replace:url=>redirects.push(url)}},PosStore,PosData,LoginScreen:class{},CashierName:class{},FloorScreen:class{},
     rpcBus:{addEventListener:(name,fn)=>listener=fn},odoo:{pos_config_id:4,pos_session_id:2},
     sessionStorage:{setItem:(k,v)=>storage.set(k,v),getItem:k=>storage.get(k),removeItem:k=>storage.delete(k)},
     patch(base,methods){
@@ -31,15 +33,51 @@ for(const [employee,floors] of [[1,[1]],[2,[2]],[3,[1,2,3,4]],[false,[]]]){
     store.setCashier({id:employee});
     store.setCashier({id:999});
     assert.notEqual(store.cashier.id,999);
-    assert.equal(store.getOpenOrders().length,floors.length);
+    assert.equal(store.getOpenOrders().length,24*floors.length);
     assert.equal(store.firstPage.page,employee?'FloorScreen':'LoginScreen');
     for(const o of orders){
+        if(floors.includes(o.table_id.floor_id.id)) assert.equal(store.setTable(o.table_id),o.table_id);
+        else assert.throws(()=>store.setTable(o.table_id),/denied/);
         if(floors.includes(o.table_id.floor_id.id)) assert.equal(store.setOrder(o),o);
         else assert.throws(()=>store.setOrder(o),/denied/);
     }
-    if(employee===3) assert.ok(store.transferOrder('a',orders[1].table_id));
-    else assert.throws(()=>store.transferOrder('a',orders[1].table_id),/denied/);
+    if(employee===3) assert.ok(store.transferOrder('a',orders[24].table_id));
+    else assert.throws(()=>store.transferOrder('a',orders[24].table_id),/denied/);
     names.add(data.databaseName);
 }
 assert.equal(names.size,4);
 console.log('Employee scope, offline order filtering, transfers, locked state and cache isolation passed.');
+
+// Khadar, Nimcaan and admin lose their grant when the server reports a switch,
+// removal of all assignments, or a reduction in allowed floors.
+for (const [employee,floors,next] of [[1,[1],{employee:2,floors:[2]}],
+    [2,[2],{employee:false,floors:[]}],[3,[1,2,3,4],{employee:3,floors:[1]}]]) {
+    redirects.length=0;
+    let state={employee,floors,online:true};
+    const data=new PosData();
+    data.orm={call:async()=>state};
+    await data.setup({},data);
+    data.network={offline:false};
+    store.data=data;
+    store.setCashier({id:employee});
+    store.mlInbox={orders:[{id:1}],tables:[{id:1}],selection:{id:1},open:true};
+    const db=data.databaseName;
+    await store.mlCheckAccess();
+    assert.equal(redirects.length,0);
+    let fail;
+    data.synchronizeLocalDataInIndexedDB=()=>new Promise((_,reject)=>{ fail=reject; });
+    state={...next,online:true};
+    const check=store.mlCheckAccess();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(store.getOpenOrders().length,0,'revoked access while saving local orders');
+    assert.equal(store.mlOnlineAllowed,false);
+    assert.equal(store.mlInbox.orders.length,0);
+    assert.equal(store.mlInbox.selection,null);
+    assert.equal(data.databaseName,db,'keep pending data in the original employee cache');
+    fail(new Error('storage failure'));
+    await assert.rejects(check,/storage failure/);
+    assert.deepEqual(redirects,['/pos/ui/4/login']);
+    assert.equal(store.firstPage.page,'LoginScreen');
+    assert.throws(()=>store.setOrder(orders[0]),/denied/);
+}
+console.log('Revocation during a failed cache save passed for Khadar, Nimcaan and admin.');

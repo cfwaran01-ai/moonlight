@@ -15,6 +15,8 @@ const cashierKey = 'connected_cashier_' + odoo.pos_config_id;
 let token = sessionStorage.getItem(key) || "";
 let access = null;
 let switching = false;
+// The cache belongs to the original grant until this page unloads.
+let cacheSuffix = "";
 rpcBus.addEventListener("RPC:REQUEST", ({detail}) => {
     if (detail.url.startsWith("/web/dataset/")) {
         detail.settings.headers = {...detail.settings.headers, "X-Moonlight-Floor": token || "locked"};
@@ -36,6 +38,8 @@ patch(PosData.prototype, {
     async setup(env, services) {
         if (odoo.pos_session_id) {
             access = await status(services.orm);
+            cacheSuffix = access ? '-ml-' + odoo.pos_session_id + '-' +
+                (access.employee || 'locked') + '-' + access.floors.join('_') : "";
             if (access) {
                 if (access.employee) sessionStorage.setItem(cashierKey,String(access.employee));
                 else sessionStorage.removeItem(cashierKey);
@@ -44,9 +48,7 @@ patch(PosData.prototype, {
         return super.setup(...arguments);
     },
     get databaseName() {
-        if (!access) return super.databaseName;
-        return super.databaseName + '-ml-' + odoo.pos_session_id + '-' +
-            (access.employee || 'locked') + '-' + access.floors.join('_');
+        return super.databaseName + cacheSuffix;
     },
 });
 
@@ -130,11 +132,24 @@ patch(PosStore.prototype, {
     },
     async mlCheckAccess() {
         if (!access?.employee || this.data.network.offline || switching) return;
+        const previous = access;
         const fresh = await status(this.data.orm);
+        if (access !== previous) return;
         if (!fresh || fresh.employee!==access.employee || fresh.online!==access.online ||
             fresh.floors.join()!==access.floors.join()) {
-            await this.data.synchronizeLocalDataInIndexedDB();
-            reload(false);
+            // A revoked grant must stop authorizing orders even if IndexedDB fails.
+            access = {employee:false, floors:[], online:false};
+            token = "";
+            sessionStorage.removeItem(key);
+            sessionStorage.removeItem(cashierKey);
+            try {
+                if (this.mlInbox) {
+                    Object.assign(this.mlInbox, {orders:[], tables:[], selection:null, open:false});
+                }
+                await this.data.synchronizeLocalDataInIndexedDB();
+            } finally {
+                reload(false);
+            }
         }
     },
     setTable(table) {

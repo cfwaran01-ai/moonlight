@@ -192,7 +192,8 @@ class Session(models.Model):
         config = self.sudo().config_id
         if request and enabled(config):
             status = self.ml_floor_status()
-            if not status['employee']:
+            # A locked or stale tab must not erase another tab's newer PIN grant.
+            if not status['employee'] and not request.session.get(KEY):
                 request.session[KEY] = {'uid':self.env.uid}
             data = super().load_data(models_to_load)
             for row in data.get('pos.config',[]):
