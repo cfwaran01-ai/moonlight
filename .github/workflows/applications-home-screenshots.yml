@@ -2,6 +2,12 @@ name: Applications home live browser test
 on:
   push:
     branches: [test/applications-home]
+  pull_request:
+    paths:
+      - 'addons/moonlight_workspace/**'
+      - 'tests/launcher_client.mjs'
+      - 'tests/applications_home_browser.py'
+      - '.github/workflows/applications-home-screenshots.yml'
   workflow_dispatch:
 permissions:
   contents: read
