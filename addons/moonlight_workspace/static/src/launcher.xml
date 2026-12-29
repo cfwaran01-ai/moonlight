@@ -8,7 +8,8 @@
         </button>
       </div>
       <t t-portal="'body'">
-        <dialog class="ml-launch" t-ref="mlDialog" aria-label="Moonlight Café applications">
+        <dialog class="ml-launch" t-att-class="{'ml-home': launcher.home}" t-ref="mlDialog"
+                aria-label="Moonlight Café applications" t-on-cancel="handleMoonlightCancel">
           <div class="ml-frame" t-att-class="{'ml-show-nav': launcher.sidebar}">
             <aside>
               <img class="ml-mark" src="/moonlight_pos_saver/static/src/coffee-glow.jpg" alt="Moonlight Café"/>
@@ -21,7 +22,7 @@
             </aside>
             <main>
               <header>
-                <button type="button" class="ml-toggle" aria-label="Application menus" t-att-aria-expanded="launcher.sidebar ? 'true' : 'false'" t-on-click="() => this.launcher.sidebar = !this.launcher.sidebar">
+                <button t-if="!launcher.home || currentApp" type="button" class="ml-toggle" aria-label="Application menus" t-att-aria-expanded="launcher.sidebar ? 'true' : 'false'" t-on-click="() => this.launcher.sidebar = !this.launcher.sidebar">
                   <i class="fa fa-bars"/>
                 </button>
                 <label>
@@ -29,10 +30,10 @@
                   <input type="search" placeholder="Search applications" aria-label="Search applications"
                          t-ref="mlSearch" t-model="launcher.query" t-on-keydown="handleMoonlightKey"/>
                 </label>
-                <button type="button" aria-label="Close launcher" t-on-click="() => this.mlDialog.el.close()"><i class="fa fa-times"/></button>
+                <button t-if="!launcher.home" type="button" aria-label="Close launcher" t-on-click="() => this.mlDialog.el.close()"><i class="fa fa-times"/></button>
               </header>
               <section>
-                <h2>Applications</h2>
+                <h2 t-ref="mlHeading" tabindex="-1">Applications</h2>
                 <div class="ml-grid">
                   <button t-foreach="mlApps" t-as="app" t-key="app.id" type="button"
                           t-att-data-menu-xmlid="app.xmlid" t-on-click="() => this.selectMoonlight(app)">
