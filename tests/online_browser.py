@@ -46,10 +46,10 @@ with sync_playwright() as p:
         code=page.get_by_placeholder('Enter your PIN')
         orders_button=page.locator('button.orders-button')
         pending_badge=orders_button.locator('[title="Pending online orders"]')
-        unlock.or_(code).or_(orders_button).first.wait_for(timeout=45000)
+        unlock.or_(code).or_(popup).first.wait_for(timeout=45000)
         if unlock.is_visible():
             unlock.click()
-        if not orders_button.is_visible():
+        if not popup.is_visible():
             code.press_sequentially(os.environ['ML_CI_CODE'],delay=170)
             page.wait_for_timeout(350)
             code.press('Enter')
