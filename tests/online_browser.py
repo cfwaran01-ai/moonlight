@@ -44,13 +44,19 @@ with sync_playwright() as p:
         popup=page.locator('[aria-label="Online orders"]')
         unlock=page.locator('.open-register-btn')
         code=page.get_by_placeholder('Enter your PIN')
-        unlock.or_(code).or_(popup).first.wait_for(timeout=45000)
+        orders_button=page.locator('button.orders-button')
+        pending_badge=orders_button.locator('[title="Pending online orders"]')
+        unlock.or_(code).or_(orders_button).first.wait_for(timeout=45000)
         if unlock.is_visible():
             unlock.click()
-        if not popup.is_visible():
+        if not orders_button.is_visible():
             code.press_sequentially(os.environ['ML_CI_CODE'],delay=170)
             page.wait_for_timeout(350)
             code.press('Enter')
+        # The queue lives in TicketScreen; the navbar badge announces arrivals.
+        # Wait for the two real inbox records before opening Orders.
+        pending_badge.filter(has_text='2').wait_for(timeout=30000)
+        orders_button.click()
         popup.wait_for(timeout=20000)
         assert '#0001' in popup.inner_text() and 'ML-' not in popup.inner_text()
         assert 'Tea CI' in popup.inner_text()
@@ -60,11 +66,18 @@ with sync_playwright() as p:
             assert card.locator('button').all_text_contents()==['Accept','Reject']
             card.get_by_text('Accept',exact=True).click()
             page.locator('.floor-screen').get_by_text('Select a table',exact=False).wait_for()
-            page.locator('.floor-screen').get_by_text('Cancel',exact=True).click()
+            cancel=page.locator('.floor-screen').get_by_text('Cancel',exact=True)
+            with page.expect_response(lambda r: '/moonlight.online/release_online' in r.url) as released:
+                cancel.click()
+            assert released.value.json().get('result') is True
+            cancel.wait_for(state='hidden')
+            orders_button.click()
+            popup.wait_for()
             page.once('dialog',lambda dialog:dialog.accept())
             card.get_by_text('Reject',exact=True).click()
             card.wait_for(state='detached')
-        popup.get_by_text('No pending orders').wait_for(timeout=15000)
+        popup.wait_for(state='hidden',timeout=15000)
+        pending_badge.wait_for(state='hidden',timeout=15000)
         print('ONLINE_BROWSER_OK')
     except Exception:
         print(page.locator('body').inner_text()[:750])
