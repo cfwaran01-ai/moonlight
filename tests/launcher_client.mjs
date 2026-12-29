@@ -7,6 +7,7 @@ const browser = { location: new URL("https://example.test/odoo") };
 let opened = false, focused = false, selected, defaultLoads = 0, activeView;
 const allowed = [{ id: 1, name: "Sales", actionID: 6 },
     { id: 2, name: "Moonlight Accounting", actionID: 12 }];
+const hiddenDiscuss = { id:3, name:"Discuss", actionID:22, xmlid:"mail.menu_root_discuss" };
 const dialog = {
     get open() { return opened; },
     showModal() { opened = true; },
@@ -49,7 +50,7 @@ function start(path, { scoped = false, attachNav = true } = {}) {
     const view = new NavBar();
     view.env = { bus };
     view.isScopedApp = scoped;
-    view.menuService = { getApps: () => allowed, selectMenu: entry => selected = entry };
+    view.menuService = { getApps: () => [hiddenDiscuss, ...allowed], selectMenu: entry => selected = entry };
     if (attachNav) {
         activeView = view;
         view.setup();

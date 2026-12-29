@@ -18,9 +18,9 @@ def capture(page, name):
     page.screenshot(path=OUT / f"{name}.jpg", type="jpeg", quality=90, animations="disabled")
 
 
-def login(page):
+def login(page, username="admin"):
     expect(page.locator("input[name=login]")).to_be_visible(timeout=60000)
-    page.locator("input[name=login]").fill("admin")
+    page.locator("input[name=login]").fill(username)
     page.locator("input[name=password]").fill(PASSWORD)
     page.locator("button[type=submit]").click()
 
@@ -32,6 +32,7 @@ def home(page):
     expect(dialog.get_by_role("button", name="Point of Sale", exact=True)).to_be_visible()
     expect(dialog.get_by_role("button", name="Moonlight Accounting", exact=True)).to_be_visible()
     expect(dialog.get_by_role("button", name="Close launcher")).to_have_count(0)
+    expect(dialog.locator('[data-menu-xmlid="mail.menu_root_discuss"]')).to_have_count(0)
     assert page.locator(".ml-launch[open]").count() == 1
     assert re.search(r"/odoo/?(?:[?#]|$)", page.url), page.url
     rect = dialog.bounding_box()
@@ -93,4 +94,17 @@ with sync_playwright() as p:
     expect(page.locator("dialog.ml-launch[open]")).to_have_count(0)
     print("DIRECT_APP_LOGIN_PASS")
     direct.close()
+    restricted = browser.new_context(viewport={"width": 390, "height": 844},
+                                     device_scale_factor=1, is_mobile=True, has_touch=True)
+    page = restricted.new_page()
+    page.goto(URL + "/web/login", wait_until="domcontentloaded", timeout=90000)
+    login(page, "ci-cashier")
+    dialog = page.locator("dialog.ml-launch.ml-home[open]")
+    expect(dialog).to_be_visible(timeout=90000)
+    expect(dialog.get_by_role("button", name="Point of Sale", exact=True)).to_be_visible()
+    expect(dialog.get_by_role("button", name="Settings", exact=True)).to_have_count(0)
+    expect(dialog.locator('[data-menu-xmlid="mail.menu_root_discuss"]')).to_have_count(0)
+    capture(page, "06-applications-restricted-user")
+    print("RESTRICTED_USER_PASS", dialog.locator(".ml-grid button").count())
+    restricted.close()
     browser.close()

@@ -34,8 +34,20 @@ jobs:
           docker compose run --rm -T -e ML_CI_PASSWORD web odoo shell -d moonlight_home_ci --no-http <<'PY'
           import os
           assert env.cr.dbname == 'moonlight_home_ci'
+          import base64
+          from pathlib import Path
           env.company.name = 'Moonlight Café (CI test)'
+          env.company.logo = base64.b64encode(Path('/mnt/extra-addons/moonlight_pos_saver/static/src/brand.jpg').read_bytes())
           env.ref('base.user_admin').password = os.environ['ML_CI_PASSWORD']
+          from odoo import Command
+          env['res.users'].with_context(no_reset_password=True).create({
+              'name': 'CI Cashier',
+              'login': 'ci-cashier',
+              'password': os.environ['ML_CI_PASSWORD'],
+              'company_id': env.company.id,
+              'company_ids': [Command.set([env.company.id])],
+              'group_ids': [Command.set([env.ref('base.group_user').id, env.ref('point_of_sale.group_pos_user').id])],
+          })
           env.cr.commit()
           PY
           docker compose run -d --name ml-applications-home-ci -p 127.0.0.1:18076:8069 web odoo -d moonlight_home_ci '--db-filter=^moonlight_home_ci$' --no-database-list --max-cron-threads=0

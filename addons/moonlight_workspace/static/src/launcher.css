@@ -42,6 +42,9 @@
 .ml-launch input::placeholder { color: #d6bfae; }
 .ml-launch section { padding: 24px 30px; overflow-y: auto; }
 .ml-launch h2 { color: white; font-size: 25px; margin-bottom: 22px; }
+/* Programmatic focus announces the non-interactive heading without an outline. */
+.ml-launch h2[tabindex="-1"]:focus { outline: none; }
+.ml-home-brand { display: none; }
 .ml-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 12px; }
 .ml-launch .ml-grid button { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 17px 6px; background: #ffffff08; border: 1px solid #ffffff12; border-radius: 16px; overflow-wrap: anywhere; }
 .ml-launch .ml-grid button:hover { background: #563627; border-color: #bd8c66; }
@@ -55,6 +58,7 @@
     .ml-launch .ml-toggle { display: block; }
     .ml-launch aside { display: none; }
     .ml-launch .ml-show-nav aside { display: block; position: absolute; inset: 72px 0 0; z-index: 1; }
-    .ml-grid { grid-template-columns: repeat(auto-fit,minmax(98px,1fr)); gap: 8px; }
+    .ml-launch .ml-home-brand { display: block; width: 67px; height: 43px; flex: 0 0 auto; object-fit: contain; border-radius: 6px; }
+    .ml-grid { grid-template-columns: repeat(auto-fit,minmax(112px,1fr)); gap: 8px; }
     .ml-grid img, .ml-grid b { width: 44px; height: 44px; }
 }

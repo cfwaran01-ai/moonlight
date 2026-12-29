@@ -54,7 +54,9 @@ patch(NavBar.prototype, {
     },
     get mlApps() {
         const term = this.launcher.query.trim().toLocaleLowerCase();
-        return this.menuService.getApps().filter(app => app.name.toLocaleLowerCase().includes(term));
+        return this.menuService.getApps().filter(app =>
+            app.xmlid !== "mail.menu_root_discuss" && app.name.toLocaleLowerCase().includes(term)
+        );
     },
     openMoonlight() {
         this.launcher.query = "";

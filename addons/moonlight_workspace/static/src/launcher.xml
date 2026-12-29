@@ -22,6 +22,8 @@
             </aside>
             <main>
               <header>
+                <img t-if="launcher.home" class="ml-home-brand"
+                     src="/moonlight_pos_saver/static/src/brand.jpg" alt="Moonlight Café"/>
                 <button t-if="!launcher.home || currentApp" type="button" class="ml-toggle" aria-label="Application menus" t-att-aria-expanded="launcher.sidebar ? 'true' : 'false'" t-on-click="() => this.launcher.sidebar = !this.launcher.sidebar">
                   <i class="fa fa-bars"/>
                 </button>
