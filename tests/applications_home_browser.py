@@ -42,6 +42,32 @@ def home(page):
     return dialog
 
 
+def check_app_switcher(page, name):
+    switcher = page.get_by_role("button", name="Moonlight applications", exact=True)
+    expect(switcher).to_be_visible(timeout=60000)
+    expect(switcher.locator(".ml-app-switcher-icon > span")).to_have_count(4)
+    # The old browser-default white button is not acceptable on any viewport.
+    style = switcher.evaluate("""el => {
+        const s = getComputedStyle(el), r = el.getBoundingClientRect();
+        const tile = getComputedStyle(el.querySelector('.ml-app-switcher-icon > span'));
+        return {color: s.color, bg: s.backgroundColor, border: s.borderTopWidth,
+            width: r.width, height: r.height, radius: tile.borderTopLeftRadius,
+            tileColor: tile.backgroundColor};
+    }""")
+    assert style['color'] == 'rgb(255, 255, 255)' and style['tileColor'] == style['color'], style
+    assert style['bg'] == 'rgba(0, 0, 0, 0)' and style['border'] == '0px', style
+    assert style['width'] >= 44 and style['height'] >= 44 and style['radius'] != '0px', style
+    if name == 'desktop':
+        capture(page, '05-open-pos')
+    else:
+        capture(page, '07-switcher-' + name)
+    switcher.click()
+    expect(page.locator('dialog.ml-launch[open]')).to_be_visible(timeout=60000)
+    page.get_by_role('button', name='Close launcher').click()
+    expect(page.locator('dialog.ml-launch[open]')).to_have_count(0)
+    print('ROUNDED_SWITCHER_PASS', name)
+
+
 with sync_playwright() as p:
     chrome = shutil.which("google-chrome") or shutil.which("chromium")
     browser = p.chromium.launch(executable_path=chrome, args=["--no-sandbox"])
@@ -75,13 +101,14 @@ with sync_playwright() as p:
             search = dialog.get_by_role("searchbox", name="Search applications")
             search.fill("Point of Sale")
             expect(dialog.locator(".ml-grid button")).to_have_count(1)
-            dialog.get_by_role("button", name="Point of Sale", exact=True).click()
-            expect(dialog).to_be_hidden(timeout=60000)
-            page.wait_for_url(re.compile(r"/odoo/[^/?#]+"), timeout=60000)
-            expect(page.locator(".o_action_manager")).to_be_visible(timeout=60000)
+        dialog.get_by_role("button", name="Point of Sale", exact=True).click()
+        expect(dialog).to_be_hidden(timeout=60000)
+        page.wait_for_url(re.compile(r"/odoo/[^/?#]+"), timeout=60000)
+        expect(page.locator(".o_action_manager")).to_be_visible(timeout=60000)
+        if name == "desktop":
             desktop_url = page.url
-            capture(page, "05-open-pos")
             print("APP_SELECTION_PASS")
+        check_app_switcher(page, name)
         context.close()
     # A user visiting a specific Odoo app link must return to that app after login.
     assert desktop_url
