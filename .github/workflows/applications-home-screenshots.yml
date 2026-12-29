@@ -1,0 +1,75 @@
+name: Applications home live browser test
+on:
+  push:
+    branches: [test/applications-home]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Launcher regression
+        run: node tests/launcher_client.mjs
+      - name: Install browser test tools
+        run: |
+          python -m pip install playwright
+          if ! command -v google-chrome >/dev/null && ! command -v chromium >/dev/null; then
+            python -m playwright install --with-deps chromium
+          fi
+      - name: Start clean Odoo 19 and test real login
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DB_PASSWORD=$(openssl rand -hex 24)
+          export ML_CI_PASSWORD=$(openssl rand -hex 24)
+          echo "::add-mask::$DB_PASSWORD"
+          echo "::add-mask::$ML_CI_PASSWORD"
+          mkdir -p artifacts/applications-home
+          docker compose run --rm -T web odoo -d moonlight_home_ci -i moonlight_workspace,moonlight_accounting,moonlight_credit --without-demo=all --max-cron-threads=0 --stop-after-init
+          docker compose run --rm -T -e ML_CI_PASSWORD web odoo shell -d moonlight_home_ci --no-http <<'PY'
+          import os
+          assert env.cr.dbname == 'moonlight_home_ci'
+          import base64
+          from pathlib import Path
+          env.company.name = 'Moonlight Café (CI test)'
+          env.company.logo = base64.b64encode(Path('/mnt/extra-addons/moonlight_pos_saver/static/src/brand.jpg').read_bytes())
+          env.ref('base.user_admin').password = os.environ['ML_CI_PASSWORD']
+          from odoo import Command
+          env['res.users'].with_context(no_reset_password=True).create({
+              'name': 'CI Cashier',
+              'login': 'ci-cashier',
+              'password': os.environ['ML_CI_PASSWORD'],
+              'company_id': env.company.id,
+              'company_ids': [Command.set([env.company.id])],
+              'group_ids': [Command.set([env.ref('base.group_user').id, env.ref('point_of_sale.group_pos_user').id])],
+          })
+          env.cr.commit()
+          PY
+          docker compose run -d --name ml-applications-home-ci -p 127.0.0.1:18076:8069 web odoo -d moonlight_home_ci '--db-filter=^moonlight_home_ci$' --no-database-list --max-cron-threads=0
+          for n in $(seq 1 90); do
+            if curl -fsS --max-time 4 http://127.0.0.1:18076/web/login >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS --max-time 10 http://127.0.0.1:18076/web/login >/dev/null
+          python tests/applications_home_browser.py
+      - name: Collect Odoo error logs
+        if: failure()
+        run: docker logs ml-applications-home-ci 2>&1 | tail -100 || true
+      - name: Upload real browser screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: moonlight-applications-home-screenshots
+          path: artifacts/applications-home/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Clean temporary containers and volumes
+        if: always()
+        run: |
+          docker rm -f ml-applications-home-ci || true
+          DB_PASSWORD=unused docker compose down -v || true
