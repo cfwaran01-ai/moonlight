@@ -67,6 +67,13 @@ def enabled(config):
     return config.module_pos_hr and config.module_pos_restaurant
 
 
+def backend_allowed(config, staff):
+    """An advanced cashier must also be linked to an active Odoo administrator."""
+    user = staff.user_id
+    return bool(staff in config.advanced_employee_ids and user and user.active
+                and user._has_group(ADMIN))
+
+
 def principal(env):
     """Cookie session plus a per-login nonce. Invalidate stale tabs on switches."""
     if not request:
@@ -157,9 +164,26 @@ class Session(models.Model):
             return False
         login = principal(self.env)
         if not login or login[0].id != self.id:
-            return {'employee':False,'floors':[]}
+            return {'employee':False,'floors':[], 'backend':False}
         return {'employee':login[1].id, 'floors':sorted(login[2].ids),
-                'online':login[1] not in config.minimal_employee_ids}
+                'online':login[1] not in config.minimal_employee_ids,
+                'backend':backend_allowed(config, login[1])}
+
+    def ml_floor_exit_backend(self):
+        """Leave the POS without closing its register or elevating the web user."""
+        config = self._ml_register()
+        login = principal(self.env)
+        if not login or login[0].id != self.id or not backend_allowed(config, login[1]):
+            raise AccessError('Administrator cashier PIN required.')
+        if login[1].user_id.id == self.env.uid and self.env.user.has_group(ADMIN):
+            # The existing web session is already the linked administrator. Remove
+            # its POS-only scope after synchronizing orders, not while a waiter is active.
+            request.session.pop(KEY, None)
+            return {'reauthenticate': False}
+        # A POS PIN cannot authenticate as a different Odoo user. Keep the POS
+        # scope locked until the browser signs out and authenticates normally.
+        request.session[KEY] = {'uid': self.env.uid}
+        return {'reauthenticate': True}
 
     def ml_floor_unlock(self, pin, employee_id=False):
         config = self._ml_register()

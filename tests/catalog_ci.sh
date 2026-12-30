@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 node tests/online_client.mjs
+python tests/floor_scope_unit.py
+node tests/backend_menu_client.mjs
 dir=$(mktemp -d)
 printf 'key,name,parent\nb,Child,a\na,Root,\n' > "$dir/categories.csv"
 printf 'key,name,price,categories,description,photo\n01,Demo Tea,1.25,b,Hot,x.png\n02,Demo Tea,0,,,\n' > "$dir/products.csv"
