@@ -2,9 +2,11 @@
   <t t-name="moonlight_workspace.NavBar" t-inherit="web.NavBar" t-inherit-mode="extension">
     <xpath expr="//t[@t-call='web.NavBar.AppsMenu']" position="replace">
       <div t-if="!isScopedApp" class="o_navbar_apps_menu">
-        <button type="button" data-hotkey="h" title="Moonlight applications" aria-label="Moonlight applications"
+        <button type="button" class="ml-app-switcher" data-hotkey="h" title="Moonlight applications" aria-label="Moonlight applications"
                 t-on-click="openMoonlight" aria-haspopup="dialog">
-          <i class="oi oi-apps"/>
+          <span class="ml-app-switcher-icon" aria-hidden="true">
+            <span/><span/><span/><span/>
+          </span>
         </button>
       </div>
       <t t-portal="'body'">

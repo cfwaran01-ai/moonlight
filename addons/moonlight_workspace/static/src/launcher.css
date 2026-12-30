@@ -1,3 +1,45 @@
+/* A single backend app switcher on desktop and touch screens. Keep its
+   accessible name and hotkey, and remove the native browser button chrome. */
+.o_navbar_apps_menu > .ml-app-switcher {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: #fff;
+    cursor: pointer;
+    vertical-align: middle;
+    flex-shrink: 0;
+}
+.ml-app-switcher-icon {
+    display: grid;
+    grid-template-columns: repeat(2, 8px);
+    grid-template-rows: repeat(2, 8px);
+    gap: 3px;
+    pointer-events: none;
+}
+.ml-app-switcher-icon > span {
+    display: block;
+    width: 8px;
+    height: 8px;
+    background: currentColor;
+    border-radius: 2.5px;
+}
+@media (hover: hover) {
+    .o_navbar_apps_menu > .ml-app-switcher:hover { background: #ffffff22; }
+}
+.o_navbar_apps_menu > .ml-app-switcher:active { background: #ffffff30; }
+.o_navbar_apps_menu > .ml-app-switcher:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+}
 .ml-launch {
     background: #120d0b;
     color: #fffaf5;
