@@ -85,10 +85,16 @@ with sync_playwright() as p:
         backend.wait_for(timeout=10000)
         with page.expect_response(lambda r: '/pos.session/ml_floor_exit_backend' in r.url) as exit_result:
             backend.click()
-        assert exit_result.value.json()['result']=={'reauthenticate':False}
+        # Navigation releases Chrome's response body. Check HTTP success,
+        # the actual destination, and that the original authenticated
+        # administrator remains connected to the still-open register.
+        assert exit_result.value.ok
         page.wait_for_url(lambda value: '/odoo' in value and '/pos/ui/' not in value,timeout=30000)
+        info=page.request.post(url+'/web/session/get_session_info',data={
+            'jsonrpc':'2.0','id':2,'method':'call','params':{}}).json()
+        assert info['result']['uid']==auth.json()['result']['uid']
         state=page.request.post(url+'/web/dataset/call_kw/pos.session/search_read',data={
-            'jsonrpc':'2.0','id':2,'method':'call','params':{
+            'jsonrpc':'2.0','id':3,'method':'call','params':{
                 'model':'pos.session','method':'search_read',
                 'args':[[['config_id','=',register],['state','=','opened']]],
                 'kwargs':{'fields':['state']}}}).json()
