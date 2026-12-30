@@ -30,7 +30,7 @@ class TestPrinting(TestPoSCommon):
             order.last_order_preparation_change = json.dumps({'lines': rows})
             return api.claim(order.id, self.pos_session.id, rows)
 
-        def confirm(job, ok=True):
+        def confirm(job, ok="submitted"):
             self.assertTrue(api.finish(job['id'], job['token'], ok))
 
         job = claim()
@@ -44,6 +44,8 @@ class TestPrinting(TestPoSCommon):
         missing = claim()
         self.assertEqual(list(missing['payload']['pages']), ['BARISTA'])
         confirm(missing)
+        confirm(missing)  # acknowledgement retry must not cause a fresh print
+        self.assertEqual(api.sudo().browse(missing['id']).status, 'submitted')
         self.assertFalse(claim())
         rows['Tea']['quantity'] = 3
         more = claim()
@@ -57,7 +59,7 @@ class TestPrinting(TestPoSCommon):
         admin = batch.with_user(approver)
         copy = admin.action_admin_print('copy')
         self.assertTrue(copy['payload']['reprint'])
-        self.assertTrue(admin.finish(copy['id'], copy['token'], True))
+        self.assertTrue(admin.finish(copy['id'], copy['token'], 'submitted'))
         order.state = 'cancel'
         with self.assertRaises(AccessError):
             batch.action_admin_print('cancel')
@@ -66,5 +68,6 @@ class TestPrinting(TestPoSCommon):
             admin.action_admin_print('cancel', 'stale')
         cancel = admin.action_admin_print('cancel', review['review'])
         self.assertTrue(cancel['payload']['pages']['KITCHEN'][0]['cancel'])
-        self.assertTrue(admin.finish(cancel['id'], cancel['token'], True))
+        self.assertTrue(admin.finish(cancel['id'], cancel['token'], 'submitted'))
         self.assertFalse(admin.action_admin_print('cancel'))
+

@@ -96,7 +96,7 @@ with sync_playwright() as p:
         send()
         page.wait_for_function('window.printed.length === 1')
         page.wait_for_timeout(1500)
-        assert 'No new items to print.' in alerts, alerts
+        assert not alerts, alerts
         assert page.evaluate('window.printed.length') == 1
         for product, section, count in [('Rice CI','KITCHEN',2), ('Tea CI','BARISTA',3)]:
             add(product)
@@ -104,9 +104,11 @@ with sync_playwright() as p:
             page.wait_for_function('n => window.printed.length === n', arg=count, timeout=15000)
             delta = page.evaluate('window.printed.at(-1)')
             assert len(delta)==1 and section in delta[0] and '1 × ' + product in delta[0], delta
+        assert not alerts, alerts
         print('POS_BROWSER_PASS')
     except Exception:
         print('Fixture browser:', page.locator('body').inner_text()[:650], alerts[:4])
         raise
     finally:
         browser.close()
+

@@ -3,13 +3,14 @@
 import {dispatch} from "../addons/moonlight_kitchen/static/src/print/ticket.js";
 const test = (condition) => { if (!condition) throw Error("Ticket regression"); };
 const frames = [];
-let failed = false;
-const browser = {document, confirm:()=>true, alert:()=>{}};
+let failed = false, unavailable = false, prompts = 0;
+const browser = {document, confirm:()=>{prompts++; throw Error("Unexpected confirmation");},
+    alert:()=>{throw Error("Unexpected alert");}, setTimeout:window.setTimeout.bind(window), clearTimeout:window.clearTimeout.bind(window)};
 Window.prototype.print = () => {};
 const append = document.body.append.bind(document.body);
 document.body.append = frame => {
     append(frame);
-    frame.contentWindow.print = () => {
+    frame.contentWindow.print = unavailable ? undefined : () => {
         if(failed) throw Error("Paper out");
         const doc = frame.contentDocument;
         frames.push([...doc.querySelectorAll("article")].map(a=>a.textContent));
@@ -25,15 +26,24 @@ try {
     await dispatch(job,ack,browser);
     test(frames[0].length===2 && frames[0][0].includes("KITCHEN") && frames[0][1].includes("BARISTA"));
     test(frames[0][1].includes("2 × Tea <hot>") && frames[0][1].includes("No milk") && !frames[0].join("").includes("123.45"));
+    unavailable=true;
+    let retryable = false;
+    try { await dispatch(job,ack,browser); } catch(e) { retryable = e.retryable; }
+    test(retryable);
+    unavailable=false;
     failed=true;
-    await dispatch(job,ack,browser);
+    let uncertain = false;
+    try { await dispatch(job,ack,browser); } catch(e) { uncertain = /Check output/.test(e.message); }
+    test(uncertain);
     failed=false;
     await dispatch(job,ack,browser);
     job.payload.reprint=true;
     await dispatch(job,ack,browser);
     await dispatch(false,ack,browser);
-    test(results.join()==="true,false,true,true" && frames.length===3 && frames[2][0].includes("REPRINT"));
-    test(!document.querySelector("iframe"));
+    test(results.join()==="submitted,false,submitted,submitted" && frames.length===3 && frames[2][0].includes("REPRINT"));
+    test(prompts===0 && !!document.querySelector("iframe"));
+    for (const iframe of document.querySelectorAll("iframe")) iframe.remove();
     document.body.textContent="KITCHEN_BROWSER_PASS";
 } catch(e) { document.body.textContent=String(e); }
 </script>
+

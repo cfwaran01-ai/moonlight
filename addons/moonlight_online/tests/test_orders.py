@@ -223,3 +223,34 @@ class TestOnline(TestPoSCommon):
             self.assertFalse(session.ml_floor_unlock(second.pin,second.id))
             headers['X-Moonlight-Floor'] = token
             self.assertFalse(tables.search(domain))
+
+
+    def test_moonlight_admin_targeted(self):
+        from odoo.tests.common import new_test_user
+        from odoo.addons.moonlight_online.admin_access import grant_moonlight_admin, ADMIN_GROUPS
+
+        moonlight = new_test_user(self.env, login='moonlight',
+            groups='base.group_user,point_of_sale.group_pos_user',
+            company_id=self.company.id, company_ids=[Command.set(self.company.ids)])
+        employee = self.env['hr.employee'].sudo().create(dict(
+            name='Moonlight QA', user_id=moonlight.id, company_id=self.company.id,
+            pin='852014'))
+        other = new_test_user(self.env, login='print_other_staff',
+            groups='base.group_user,point_of_sale.group_pos_user',
+            company_id=self.company.id, company_ids=[Command.set(self.company.ids)])
+        self.staff.user_id = other
+        other_groups = other.group_ids.ids
+        other_floors = self.staff.ml_floor_ids.ids
+        self.assertTrue(grant_moonlight_admin(self.env))
+        for xmlid in ADMIN_GROUPS:
+            if self.env.ref(xmlid, raise_if_not_found=False):
+                self.assertTrue(moonlight.has_group(xmlid), xmlid)
+        self.assertTrue(employee.ml_all_floors)
+        self.assertEqual(employee._ml_floors(self.config), self.config.floor_ids.filtered('active'))
+        self.assertIn(employee, self.config.advanced_employee_ids)
+        self.assertEqual(self.staff.ml_floor_ids.ids, other_floors)
+        self.assertFalse(self.staff.ml_all_floors)
+        self.assertEqual(other.group_ids.ids, other_groups)
+        self.assertFalse(other.has_group("base.group_system"))
+        self.assertTrue(grant_moonlight_admin(self.env))  # idempotent
+        self.assertEqual(moonlight.login, 'moonlight')

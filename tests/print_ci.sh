@@ -2,6 +2,7 @@
 set -eu
 node tests/kitchen_client.mjs
 node tests/kitchen_print_client.mjs
+node tests/print_dispatch_client.mjs
 if [ "${GITHUB_ACTIONS:-}" = true ]; then
     google-chrome --headless --no-sandbox --allow-file-access-from-files --dump-dom "file://$PWD/tests/kitchen_browser.html" | grep -q '<body>KITCHEN_BROWSER_PASS'
 fi
@@ -15,3 +16,4 @@ if [ "${GITHUB_ACTIONS:-}" = true ]; then
     python tests/print_browser.py || { docker logs moonlight-print-browser 2>&1 | grep -E "ERROR|ValueError|Traceback|WARNING.*assets" | tail -20; exit 1; }
 fi
 exit "$rc"
+
