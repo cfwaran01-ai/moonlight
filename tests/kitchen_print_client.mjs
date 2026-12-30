@@ -4,14 +4,19 @@ import vm from 'node:vm';
 
 const src = readFileSync("addons/moonlight_kitchen/static/src/print/control.js", "utf8");
 const alerts = [], calls = [];
-let printed = 0;
+let printed = 0, failPrint = false;
 class ControlButtons {}
 vm.runInNewContext(src.replace(/^import .*$/gm, ""), {
     patch: Object.assign, ControlButtons,
     window: {alert: message => alerts.push(message)},
     dispatch: async (job, finish) => {
+        if (failPrint) {
+            const e = new Error('Could not open browser printing. Select Retry Print.');
+            e.retryable = true;
+            throw e;
+        }
         printed++;
-        await finish(job.id, job.token, true);
+        await finish(job.id, job.token, 'submitted');
     },
 });
 const order = {id: 42, last_order_preparation_change: {lines: {}}};
@@ -42,15 +47,23 @@ const otherButton = Object.assign(new ControlButtons(), {pos});
 await Promise.all([waiter.kitchenPrint(), otherButton.kitchenPrint()]);
 assert.deepEqual(calls, ['send', 'claim', 'finish']);
 assert.equal(printed, 1);
+failPrint = true;
+await waiter.kitchenPrint();
+assert.equal(pos.mlPrintRetryOrderId, order.id);
+assert.match(alerts.pop(), /Retry Print/);
+failPrint = false;
+await waiter.kitchenPrint();
+assert.equal(pos.mlPrintRetryOrderId, false);
+assert.equal(printed, 2);
 pos.data.network.offline = true;
 await waiter.kitchenPrint();
-assert.equal(printed, 1);
+assert.equal(printed, 2);
 assert.match(alerts.pop(), /Connect/);
 pos.data.network.offline = false;
 pos.data.call = async () => { throw Error('RPC failed'); };
 await waiter.kitchenPrint();
 assert.equal(pos.mlPrinting, false);
-assert.equal(printed, 1);
+assert.equal(printed, 2);
 assert.equal(alerts.pop(), 'RPC failed');
 pos.data.orm.read = async () => [{ml_paper: false}];
 calls.length = 0;
@@ -59,3 +72,4 @@ assert.match(alerts.pop(), /register settings/);
 assert.deepEqual(calls, []);
 assert.equal(pos.mlPrinting, false);
 console.log('Double click, offline and failed RPC checks passed');
+

@@ -29,6 +29,8 @@ class History extends Component {
                 job = await call("action_admin_print", [[row.id], mode, job.review]);
             }
             await dispatch(job, (...args) => call("finish", args));
+        } catch (e) {
+            window.alert(e.data?.message || e.message || "Check Kitchen Print History.");
         } finally {
             this.state.busy = false;
             await this.load(this.state.offset);
@@ -36,3 +38,4 @@ class History extends Component {
     }
 }
 registry.category("actions").add("moonlight_kitchen.history", History);
+

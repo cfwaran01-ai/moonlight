@@ -87,7 +87,8 @@ class Batch(models.Model):
     reference = fields.Char(required=True)
     operator_id = fields.Many2one('res.users', required=True)
     approver_id = fields.Many2one('res.users')
-    status = fields.Selection([('pending', 'Check output'), ('printed', 'Printed'),
+    status = fields.Selection([('pending', 'Check output'), ('submitted', 'Browser request sent'),
+                               ('printed', 'Paper confirmed'),
                                ('partial', 'Partially printed'), ('failed', 'Failed')], required=True)
     payload = fields.Json()
     baseline = fields.Json()
@@ -135,13 +136,13 @@ class Batch(models.Model):
             return dict(recover=True, id=history.id, token=history.token, payload=history.payload)
         if mode == 'recover':
             raise UserError('Already resolved.')
-        last = self.sudo().search([('order_id', '=', order.id), ('status', 'in', ['printed', 'partial']),
+        last = self.sudo().search([('order_id', '=', order.id), ('status', 'in', ['submitted', 'printed', 'partial']),
                                    ('reprint', '=', False)], limit=1)
         before = (last.baseline or {}) if last else {}
         copy = mode == 'copy'
         if copy:
-            if self.status != 'printed' or self.reprint:
-                raise UserError('Choose an original confirmed batch.')
+            if self.status not in ('printed', 'submitted') or self.reprint:
+                raise UserError('Choose an original submitted or confirmed batch.')
             payload = dict(self.payload, reprint=True)
             after = before
         else:
@@ -175,7 +176,7 @@ class Batch(models.Model):
 
     @api.model
     def finish(self, bid, token, ok):
-        if type(bid) is not int or type(ok) is not bool and ok not in ('KITCHEN', 'BARISTA') or not isinstance(token, str):
+        if type(bid) is not int or type(ok) is not bool and ok not in ('KITCHEN', 'BARISTA', 'submitted') or not isinstance(token, str):
             raise AccessError('Invalid acknowledgement.')
         batch = self.sudo().browse(bid).exists()
         if not batch or batch.company_id != self.env.company or not secrets.compare_digest(batch.token, token):
@@ -183,8 +184,8 @@ class Batch(models.Model):
         if batch.operator_id.id != self.env.uid and not self.env.user.has_group('base.group_system'):
             raise AccessError('Only the operator or administrator can confirm.')
         self._order_for_print(batch.order_id.id)
-        target = 'printed' if ok else 'failed'
-        partial = isinstance(ok, str)
+        target = 'submitted' if ok == 'submitted' else ('printed' if ok else 'failed')
+        partial = ok in ('KITCHEN', 'BARISTA')
         if partial:
             if set(batch.payload['pages']) != {'KITCHEN', 'BARISTA'}:
                 raise UserError('Invalid section.')
@@ -193,7 +194,7 @@ class Batch(models.Model):
             vals = dict(status=target, confirmed_by=self.env.uid, confirmed_at=fields.Datetime.now())
             if partial:
                 prev = self.sudo().search([('order_id', '=', batch.order_id.id),
-                    ('status', 'in', ['printed', 'partial']), ('reprint', '=', False)], limit=1)
+                    ('status', 'in', ['submitted', 'printed', 'partial']), ('reprint', '=', False)], limit=1)
                 vals.update(delivered=ok, baseline=partial_baseline(
                     (prev.baseline or {}) if prev else {}, batch.baseline or {}, ok))
             batch.write(vals)
@@ -208,3 +209,4 @@ class Batch(models.Model):
                      operator=b.operator_id.name, approved=b.approver_id.name,
                      date=fields.Datetime.to_string(b.create_date), payload=b.payload)
                 for b in rows]
+
