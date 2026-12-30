@@ -78,6 +78,22 @@ with sync_playwright() as p:
             card.wait_for(state='detached')
         popup.wait_for(state='hidden',timeout=15000)
         pending_badge.wait_for(state='hidden',timeout=15000)
+        # The real compiled navbar must expose Backend to the verified admin
+        # and leave the opened restaurant session intact.
+        page.locator('button').filter(has=page.locator('i.fa-bars')).click()
+        backend=page.locator('.pos-burger-menu-items').get_by_text('Backend',exact=True)
+        backend.wait_for(timeout=10000)
+        with page.expect_response(lambda r: '/pos.session/ml_floor_exit_backend' in r.url) as exit_result:
+            backend.click()
+        assert exit_result.value.json()['result']=={'reauthenticate':False}
+        page.wait_for_url(lambda value: '/odoo' in value and '/pos/ui/' not in value,timeout=30000)
+        state=page.request.post(url+'/web/dataset/call_kw/pos.session/search_read',data={
+            'jsonrpc':'2.0','id':2,'method':'call','params':{
+                'model':'pos.session','method':'search_read',
+                'args':[[['config_id','=',register],['state','=','opened']]],
+                'kwargs':{'fields':['state']}}}).json()
+        assert len(state['result'])==1
+        print('BACKEND_BROWSER_OK')
         print('ONLINE_BROWSER_OK')
     except Exception:
         print(page.locator('body').inner_text()[:750])

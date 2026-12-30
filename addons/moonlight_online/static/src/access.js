@@ -3,6 +3,8 @@ import { patch } from "@web/core/utils/patch";
 import { rpcBus } from "@web/core/network/rpc";
 import { PosData } from "@point_of_sale/app/services/data_service";
 import { PosStore } from "@point_of_sale/app/services/pos_store";
+import { Navbar } from "@point_of_sale/app/components/navbar/navbar";
+import "@pos_hr/app/components/navbar/navbar";
 import { LoginScreen } from "@point_of_sale/app/screens/login_screen/login_screen";
 import { CashierName } from "@point_of_sale/app/components/navbar/cashier_name/cashier_name";
 import { NumberPopup } from "@point_of_sale/app/components/popups/number_popup/number_popup";
@@ -107,7 +109,45 @@ patch(CashierName.prototype, {
         return unlock(this,false);
     },
 });
+patch(Navbar.prototype, {
+    get showBackend() {
+        return access ? this.pos.mlBackendAllowed : super.showBackend;
+    },
+});
 patch(PosStore.prototype, {
+    get mlBackendAllowed() {
+        return Boolean(access?.backend && access.employee && this.getCashier()?.id === access.employee);
+    },
+    async mlOpenBackend() {
+        // Only the explicit Backend menu item uses this path; native Close
+        // Register, forced exits, and non-Moonlight POS behavior stay unchanged.
+        if (!access) return this.closePos();
+        if (switching || !this.mlBackendAllowed) return;
+        if (this.data.network.offline) return window.alert("Connect to open the backend.");
+        switching = true;
+        try {
+            await this.syncAllOrders();
+            if (Object.values(this.getPendingOrder()).some(list => list.length) ||
+                this.data.network.unsyncData.length) {
+                return window.alert("Sync all orders before opening the backend.");
+            }
+            await this.mlRelease?.();
+            const exit = await this.data.orm.call("pos.session", "ml_floor_exit_backend", [[this.session.id]]);
+            if (typeof exit?.reauthenticate !== "boolean") throw new Error("Backend exit not verified.");
+            access = { employee: false, floors: [], online: false, backend: false };
+            token = "";
+            sessionStorage.removeItem(key);
+            sessionStorage.removeItem(cashierKey);
+            const destination = exit.reauthenticate
+                ? "/web/session/logout?redirect=" + encodeURIComponent("/web/login?redirect=/odoo")
+                : "/odoo";
+            window.location.replace(destination);
+        } catch (error) {
+            window.alert(error.data?.message || "Could not open the backend. Check the connection.");
+        } finally {
+            switching = false;
+        }
+    },
     get mlOnlineAllowed() {
         return Boolean(access?.employee && access.online && this.getCashier()?.id===access.employee);
     },
@@ -166,6 +206,7 @@ patch(PosStore.prototype, {
         const fresh = await status(this.data.orm);
         if (access !== previous) return;
         if (!fresh || fresh.employee!==access.employee || fresh.online!==access.online ||
+            fresh.backend!==access.backend ||
             fresh.floors.join()!==access.floors.join()) {
             // A revoked grant must stop authorizing orders even if IndexedDB fails.
             access = {employee:false, floors:[], online:false};

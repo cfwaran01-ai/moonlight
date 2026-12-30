@@ -279,9 +279,9 @@ def main():
     args=['odoo','-c',config.name,'-d',DB,'--db-filter=^moonlight_restore$','--no-database-list',
           '--addons-path=/mnt/extra-addons','--data-dir=/var/lib/odoo','--max-cron-threads=0',
           '--proxy-mode','--http-port=8069']
-    targets = {'moonlight_online': '19.0.1.3.0', 'moonlight_kitchen': '19.0.1.2.0'}
+    targets = {'moonlight_online': '19.0.1.4.0', 'moonlight_kitchen': '19.0.1.2.0'}
     supported = {
-        'moonlight_online': {'19.0.1.0.0', '19.0.1.1.0', '19.0.1.2.0', targets['moonlight_online']},
+        'moonlight_online': {'19.0.1.0.0', '19.0.1.1.0', '19.0.1.2.0', '19.0.1.3.0', targets['moonlight_online']},
         'moonlight_kitchen': {'19.0.1.1.0', targets['moonlight_kitchen']},
     }
 
