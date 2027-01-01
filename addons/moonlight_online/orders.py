@@ -6,6 +6,8 @@ import uuid
 import secrets
 from .floors import principal, DENIED
 
+LIVE_MENU_ORIGIN = 'https://moonlightcafe-api.levelrosemary64.chatgpt.site'
+
 import requests
 from odoo import api, fields, models, Command
 from odoo.exceptions import AccessError, UserError
@@ -65,28 +67,44 @@ class Online(models.Model):
             row.write(dict(payload={k:v for k,v in row.payload.items() if k not in ('name','mobile')},contact_cleared=True))
         if not config.enabled or not config.register_id:
             return
-        origin = os.getenv('ML_MENU_ORIGIN','')
-        token = os.getenv('ML_MENU_TOKEN','')
-        if not re.fullmatch(r'https://[a-zA-Z0-9.-]+(:[0-9]+)?',origin) or len(token)<32:
-            return
-        # Send terminal states only from an independent transaction after acceptance committed.
-        done = self.search([('status','!=','pending'),('acknowledged','=',False)],limit=50)
-        try:
-            response = requests.post(origin+'/api/integration/orders',
-                headers={'Authorization':'Bearer '+token},timeout=(2,5),allow_redirects=False,
-                json={'decisions':[{'id':x.reference,'status':x.status} for x in done]})
-            response.raise_for_status()
-            data = response.json()
-            if not isinstance(data.get('pending'),list):
-                raise ValueError()
-        except (ValueError,requests.RequestException,AttributeError) as exc:
-            config.exchange_error = type(exc).__name__
-            _logger.warning('Online queue unavailable (%s)', type(exc).__name__)
-            return
-        if config.exchange_error or not config.last_exchange or config.last_exchange < fields.Datetime.now()-timedelta(minutes=1):
+        endpoints = [('test', os.getenv('ML_MENU_ORIGIN',''), os.getenv('ML_MENU_TOKEN',''))]
+        live_token = os.getenv('ML_MENU_LIVE_TOKEN','')
+        if live_token:
+            endpoints.append(('live', LIVE_MENU_ORIGIN, live_token))
+        errors = []
+        for label, origin, token in endpoints:
+            if not re.fullmatch(r'https://[a-zA-Z0-9.-]+(:[0-9]+)?',origin) or len(token)<32:
+                errors.append(label + ': invalid configuration')
+                continue
+            try:
+                self._exchange_source(origin, token, label == 'live')
+            except (ValueError, requests.RequestException, AttributeError, KeyError, TypeError) as exc:
+                errors.append(label + ': ' + type(exc).__name__)
+                _logger.warning('Online %s queue unavailable (%s)', label, type(exc).__name__)
+        if errors:
+            config.exchange_error = '; '.join(errors)
+        elif config.exchange_error or not config.last_exchange or config.last_exchange < fields.Datetime.now()-timedelta(minutes=1):
             config.write(dict(exchange_error=False,last_exchange=fields.Datetime.now()))
-        done.filtered(lambda r:r.reference in data.get('ack',[])).write({'acknowledged':True})
-        for item in data['pending']:
+
+    @api.model
+    def _exchange_source(self, origin, token, live):
+        # Never acknowledge an order against a different source. Each source has its own ID namespace.
+        done = self.search([('status','!=','pending'),('acknowledged','=',False),
+                            ('reference','=like' if live else 'not like','ML-LIVE-%')],limit=50)
+        response = requests.post(origin+'/api/integration/orders',
+            headers={'Authorization':'Bearer '+token},timeout=(2,5),allow_redirects=False,
+            json={'decisions':[{'id':x.reference,'status':x.status} for x in done]})
+        response.raise_for_status()
+        data = response.json()
+        pending, ack = data.get('pending'), data.get('ack',[])
+        if not isinstance(pending,list) or len(pending)>100 or not isinstance(ack,list):
+            raise ValueError('Invalid exchange response')
+        for item in pending:
+            ref = item.get('id') if isinstance(item, dict) else None
+            if not isinstance(ref,str) or not 1<=len(ref)<=64 or (live and not re.fullmatch(r'ML-LIVE-[A-F0-9]{32}',ref)) or (not live and ref.startswith('ML-LIVE-')):
+                raise ValueError('Invalid order reference')
+        done.filtered(lambda r:r.reference in ack).write({'acknowledged':True})
+        for item in pending:
             if not self.search_count([('reference','=',item['id'])]):
                 self.create({'reference':item['id'],'payload':item})
 
