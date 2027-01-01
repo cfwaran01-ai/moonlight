@@ -79,3 +79,21 @@
     .moonlight-smoke-one { opacity: .36; }
     .moonlight-smoke-two, .moonlight-smoke-three { display: none; }
 }
+
+.ml-saver-overlay {
+    position: fixed;
+    inset: 0;
+    background: #000;
+    overflow: hidden;
+    isolation: isolate;
+    z-index: 1040;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+.ml-saver-media {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    user-select: none;
+}

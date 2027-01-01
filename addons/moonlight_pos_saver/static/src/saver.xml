@@ -1,15 +1,41 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
+    <t t-name="moonlight_pos_saver.Brand">
+        <div class="moonlight-saver-brand">
+            <t t-set="media" t-value="mlSaverMedia"/>
+            <t t-if="media.custom">
+                <video t-if="media.video" class="ml-saver-media" t-att-src="media.src" autoplay="autoplay" muted="muted" loop="loop" playsinline="playsinline" t-on-error="mlSaverMediaError"/>
+                <img t-else="" class="ml-saver-media" t-att-src="media.src" alt="Moonlight Café" t-on-error="mlSaverMediaError"/>
+            </t>
+            <t t-else="">
+                <div class="moonlight-smoke moonlight-smoke-one" aria-hidden="true"/>
+                <div class="moonlight-smoke moonlight-smoke-two" aria-hidden="true"/>
+                <div class="moonlight-smoke moonlight-smoke-three" aria-hidden="true"/>
+                <img class="moonlight-saver-logo" t-att-src="media.src" alt="Moonlight Café"/>
+            </t>
+        </div>
+    </t>
     <t t-name="moonlight_pos_saver.Saver" t-inherit="point_of_sale.SaverScreen" t-inherit-mode="extension">
         <xpath expr="//div[hasclass('login-overlay')]" position="attributes">
             <attribute name="class" add="moonlight-saver" separator=" "/>
         </xpath>
         <xpath expr="//div[hasclass('pos-logo')]" position="replace">
-            <div class="moonlight-saver-brand">
-                <div class="moonlight-smoke moonlight-smoke-one" aria-hidden="true"/>
-                <div class="moonlight-smoke moonlight-smoke-two" aria-hidden="true"/>
-                <div class="moonlight-smoke moonlight-smoke-three" aria-hidden="true"/>
-                <img class="moonlight-saver-logo" t-att-src="moonlightSaverLogo" alt="Moonlight Café"/>
+            <t t-call="moonlight_pos_saver.Brand"/>
+        </xpath>
+    </t>
+    <t t-name="moonlight_pos_saver.Chrome" t-inherit="point_of_sale.Chrome" t-inherit-mode="extension">
+        <xpath expr="//div[hasclass('pos-content')]" position="after">
+            <div t-if="mlSaverVisible" class="moonlight-saver ml-saver-overlay" role="button" tabindex="0" aria-label="Wake point of sale" t-on-click.stop.prevent="mlWakeSaver">
+                <div class="position-absolute screen-login-header d-flex top-0 start-0 p-4" aria-hidden="true">
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="timer-hours fs-1" t-esc="mlSaverTime.hours"/>
+                        <div class="timer-date-container d-flex flex-column smaller">
+                            <div class="timer-day" t-esc="mlSaverTime.day"/>
+                            <div class="timer-date" t-esc="mlSaverTime.date"/>
+                        </div>
+                    </div>
+                </div>
+                <t t-call="moonlight_pos_saver.Brand"/>
             </div>
         </xpath>
     </t>

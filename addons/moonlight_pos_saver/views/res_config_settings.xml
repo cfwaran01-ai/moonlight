@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="res_config_settings_screensaver" model="ir.ui.view">
+        <field name="name">res.config.settings.moonlight.screensaver</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="point_of_sale.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//block[@id='pos_interface_section']" position="after">
+                <block title="Screensaver Settings" id="moonlight_screensaver_settings" groups="base.group_system">
+                    <setting string="Enable screensaver" help="Show the Moonlight screensaver after inactivity. Existing cashier security locks stay active.">
+                        <field name="pos_ml_saver_enabled"/>
+                        <div class="content-group mt16" invisible="not pos_ml_saver_enabled">
+                            <label for="pos_ml_saver_seconds"/>
+                            <field name="pos_ml_saver_seconds" class="oe_inline ms-2"/>
+                            <span class="text-muted ms-2">5–3600 seconds</span>
+                        </div>
+                    </setting>
+                    <setting string="Screensaver file" help="Upload PNG, JPG, GIF, MP4 or WebM (up to 20 MB). Videos play muted and loop.">
+                        <field name="ml_saver_current_filename" readonly="1" placeholder="Default Moonlight animation"/>
+                        <div class="mt-2">
+                            <field name="ml_saver_upload_name" invisible="1"/>
+                            <field name="ml_saver_upload" filename="ml_saver_upload_name" options="{'accepted_file_extensions': '.png,.jpg,.jpeg,.gif,.mp4,.webm'}"/>
+                        </div>
+                        <div class="mt-2">
+                            <field name="ml_saver_remove"/>
+                            <label for="ml_saver_remove" class="ms-1"/>
+                        </div>
+                        <div class="mt-3 text-muted">Save settings before previewing. Reload POS data on each device to apply changes.</div>
+                        <button name="action_ml_saver_preview" string="Preview saved screensaver" type="object" class="btn btn-link mt-2"/>
+                    </setting>
+                </block>
+            </xpath>
+        </field>
+    </record>
+    <template id="screensaver_preview" name="Screensaver preview">
+        <html>
+            <head>
+                <title>Moonlight Screensaver Preview</title>
+                <meta name="viewport" content="width=device-width, initial-scale=1"/>
+                <link rel="stylesheet" href="/moonlight_pos_saver/static/src/saver.css"/>
+                <style>html,body { margin:0; width:100%; height:100%; background:#000; overflow:hidden; color:white; }</style>
+            </head>
+            <body class="moonlight-saver">
+                <div class="moonlight-saver-brand">
+                    <t t-if="config.ml_saver_revision and config.ml_saver_mime">
+                        <t t-set="url" t-value="'/moonlight/screensaver/media/%s/%s' % (config.id, config.ml_saver_revision)"/>
+                        <video t-if="config.ml_saver_mime.startswith('video/')" class="ml-saver-media" t-att-src="url" autoplay="autoplay" muted="muted" loop="loop" playsinline="playsinline" controls="controls"/>
+                        <img t-else="" class="ml-saver-media" t-att-src="url" alt="Screensaver image"/>
+                    </t>
+                    <t t-else="">
+                        <div class="moonlight-smoke moonlight-smoke-one"/>
+                        <div class="moonlight-smoke moonlight-smoke-two"/>
+                        <div class="moonlight-smoke moonlight-smoke-three"/>
+                        <img class="moonlight-saver-logo" src="/moonlight_pos_saver/static/src/coffee-glow.jpg" alt="Moonlight Café"/>
+                    </t>
+                </div>
+            </body>
+        </html>
+    </template>
+</odoo>
