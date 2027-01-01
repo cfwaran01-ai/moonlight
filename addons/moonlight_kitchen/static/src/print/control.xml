@@ -1,5 +1,7 @@
 <templates xml:space="preserve">
     <t t-name="moonlight_kitchen.Control" t-inherit="point_of_sale.ControlButtons" t-inherit-mode="extension">
+        <!-- Hide the manual preset selector, not the preset configuration or backend data. -->
+        <xpath expr="//button[@t-on-click='() => this.pos.selectPreset()']" position="replace"/>
         <xpath expr="//SelectPartnerButton" position="after">
             <button t-if="(pos.config.module_pos_restaurant or pos.config.ml_paper) and !props.showRemainingButtons"
                     t-att-aria-label="pos.mlPrintRetryOrderId === pos.getOrder()?.id ? 'Retry Print' : 'Kitchen Print'" class="btn btn-dark btn-lg ml-kitchen-toolbar" t-att-disabled="pos.mlPrinting" t-on-click="kitchenPrint"><t t-esc="pos.mlPrintRetryOrderId === pos.getOrder()?.id ? 'Retry Print' : 'Kitchen Print'"/></button>
@@ -10,4 +12,5 @@
         </xpath>
     </t>
 </templates>
+
 

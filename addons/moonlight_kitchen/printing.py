@@ -4,7 +4,7 @@ import secrets
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
-from .routing import changes, tickets, partial_baseline
+from .routing import changes, tickets, partial_baseline, full_pages, with_previous
 from .snapshot import notes
 
 
@@ -110,14 +110,14 @@ class Batch(models.Model):
         return order
 
     @api.model
-    def claim(self, oid, session_id, expected):
+    def claim(self, oid, session_id, expected, retry=False):
         order = self._order_for_print(oid)
         if order.session_id.id != session_id or order.session_id.state != 'opened' or order.state != 'draft':
             raise UserError('Select a draft in the current open session.')
         raw = json.loads(order.last_order_preparation_change or '{}')
         if expected != raw.get('lines', {}):
             raise UserError('Order changed. Synchronize before printing.')
-        return self._prepare(order, 'normal')
+        return self._prepare(order, 'normal', retry=retry is True)
 
     def action_admin_print(self, mode, approval=None):
         self.ensure_one()
@@ -128,7 +128,7 @@ class Batch(models.Model):
         order = self._order_for_print(self.sudo().order_id.id)
         return self.sudo()._prepare(order, mode, approval)
 
-    def _prepare(self, order, mode, approval=None):
+    def _prepare(self, order, mode, approval=None, retry=False):
         history = self.sudo().search([('order_id', '=', order.id)], limit=1)
         if history and history.status == 'pending':
             if mode != 'recover' or history.id != self.id:
@@ -143,24 +143,43 @@ class Batch(models.Model):
         if copy:
             if self.status not in ('printed', 'submitted') or self.reprint:
                 raise UserError('Choose an original submitted or confirmed batch.')
-            payload = dict(self.payload, reprint=True)
+            payload = dict(self.payload, reprint=True, sequential=True)
             after = before
         else:
             after = order._print_rows()
-            pages = changes(before, after)
-            if not pages:
-                return False
-            cancel = any(x['cancel'] for rows in pages.values() for x in rows)
+            delta = changes(before, after)
+            cancel = any(x['cancel'] for rows in delta.values() for x in rows)
             if cancel and mode != 'cancel':
                 raise UserError('An administrator must approve reductions in Kitchen Print History.')
             if mode == 'cancel' and not cancel:
+                if not delta:
+                    return False
                 raise UserError('No cancellations awaiting approval.')
+            if not delta:
+                if not after or mode != 'normal':
+                    return False
+                # The explicit Kitchen Print action with unchanged quantities is a
+                # replacement COPY. It must never advance the preparation baseline.
+                copy = True
+                pages = full_pages(after)
+                if (retry and history and history.reprint and history.status in ('failed', 'partial')
+                        and history.operator_id.id == self.env.uid):
+                    # A detected failure before invocation is safe to resume;
+                    # a station whose dialog was opened must not be sent again.
+                    delivered = set((history.delivered or '').split(','))
+                    pages = {section: rows for section, rows in history.payload['pages'].items()
+                             if section not in delivered}
+                after = before
+            else:
+                pages = with_previous(before, after, delta)
+            if not pages:
+                return False
             raw = json.loads(order.last_order_preparation_change or '{}')
             payload = dict(pages=pages, table=order.table_id.table_number or 'Takeaway',
                            order=order.pos_reference or order.name or str(order.id),
                            waiter=order.employee_id.name or order.user_id.name,
                            note=notes(raw.get('internal_note'), raw.get('general_customer_note')),
-                           paper=order.config_id.ml_paper, reprint=False)
+                           paper=order.config_id.ml_paper, reprint=copy, sequential=True)
         if mode == 'cancel':
             digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
             if not approval:
@@ -176,7 +195,10 @@ class Batch(models.Model):
 
     @api.model
     def finish(self, bid, token, ok):
-        if type(bid) is not int or type(ok) is not bool and ok not in ('KITCHEN', 'BARISTA', 'submitted') or not isinstance(token, str):
+        sectional = isinstance(ok, str) and ok in (
+            'submitted:KITCHEN', 'submitted:BARISTA', 'failed:KITCHEN', 'failed:BARISTA')
+        if (type(bid) is not int or not isinstance(token, str)
+                or (type(ok) is not bool and not sectional and ok not in ('KITCHEN', 'BARISTA', 'submitted'))):
             raise AccessError('Invalid acknowledgement.')
         batch = self.sudo().browse(bid).exists()
         if not batch or batch.company_id != self.env.company or not secrets.compare_digest(batch.token, token):
@@ -184,6 +206,41 @@ class Batch(models.Model):
         if batch.operator_id.id != self.env.uid and not self.env.user.has_group('base.group_system'):
             raise AccessError('Only the operator or administrator can confirm.')
         self._order_for_print(batch.order_id.id)
+        if sectional:
+            if not batch.payload.get('sequential'):
+                raise UserError('Refresh POS before printing.')
+            action, section = ok.split(':')
+            required = [name for name in ('KITCHEN', 'BARISTA') if batch.payload['pages'].get(name)]
+            delivered = [name for name in required if name in (batch.delivered or '').split(',')]
+            if section not in required:
+                raise UserError('Invalid section.')
+            if action == 'submitted' and section in delivered:
+                return True  # idempotent response-loss retry
+            if batch.status != 'pending':
+                return (action == 'failed' and batch.status in ('failed', 'partial')
+                        and section not in delivered)
+            remaining = [name for name in required if name not in delivered]
+            if not remaining or section != remaining[0]:
+                raise UserError('Print the previous section first.')
+            vals = dict(confirmed_by=self.env.uid, confirmed_at=fields.Datetime.now())
+            if action == 'submitted':
+                delivered.append(section)
+                vals.update(delivered=','.join(delivered),
+                            status='submitted' if delivered == required else 'pending')
+            else:
+                vals.update(status='partial' if delivered else 'failed')
+                if delivered:
+                    prev = self.sudo().search([('order_id', '=', batch.order_id.id),
+                        ('status', 'in', ['submitted', 'printed', 'partial']),
+                        ('reprint', '=', False)], limit=1)
+                    baseline = (prev.baseline or {}) if prev else {}
+                    for name in delivered:
+                        baseline = partial_baseline(baseline, batch.baseline or {}, name)
+                    vals['baseline'] = baseline
+            batch.write(vals)
+            return True
+        if batch.payload.get('sequential') and not self.env.user.has_group('base.group_system'):
+            raise AccessError('Administrator review required for uncertain output.')
         target = 'submitted' if ok == 'submitted' else ('printed' if ok else 'failed')
         partial = ok in ('KITCHEN', 'BARISTA')
         if partial:
@@ -192,6 +249,9 @@ class Batch(models.Model):
             target = 'partial'
         if batch.status == 'pending':
             vals = dict(status=target, confirmed_by=self.env.uid, confirmed_at=fields.Datetime.now())
+            if batch.payload.get('sequential') and not partial:
+                vals['delivered'] = ','.join(name for name in ('KITCHEN', 'BARISTA')
+                                             if batch.payload['pages'].get(name)) if ok else False
             if partial:
                 prev = self.sudo().search([('order_id', '=', batch.order_id.id),
                     ('status', 'in', ['submitted', 'printed', 'partial']), ('reprint', '=', False)], limit=1)
@@ -209,4 +269,5 @@ class Batch(models.Model):
                      operator=b.operator_id.name, approved=b.approver_id.name,
                      date=fields.Datetime.to_string(b.create_date), payload=b.payload)
                 for b in rows]
+
 

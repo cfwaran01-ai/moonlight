@@ -16,7 +16,9 @@ cats = env['pos.category'].create([dict(name=n) for n in ('Food CI','Drinks CI')
 for cat, name in zip(cats, ('Rice CI','Tea CI')):
     env['product.product'].create(dict(name=name, available_in_pos=True, list_price=8,
         pos_categ_ids=[Command.set(cat.ids)]))
+preset = env['pos.preset'].create(dict(name='Dine In CI'))
 cfg = env['pos.config'].create(dict(name='Ticket CI', ml_paper='80', module_pos_hr=False, module_pos_restaurant=True,
+    use_presets=True, default_preset_id=preset.id, available_preset_ids=[Command.set(preset.ids)],
     ml_food=[Command.set(cats[:1].ids)], ml_drinks=[Command.set(cats[1:].ids)]))
 session = env['pos.session'].with_user(admin).create(dict(config_id=cfg.id))
 session.set_opening_control(0, None)
@@ -40,14 +42,16 @@ with sync_playwright() as p:
     # Capture the browser's print document instead of sending paper.
     page.add_init_script("""if (window === window.top) {
         window.printed = [];
-        const append = Element.prototype.append;
-        Element.prototype.append = function(...nodes) {
-            const result = append.apply(this, nodes);
-            for(const el of nodes) if(el.tagName === 'IFRAME' && el.style.left === '-200vw') {
-                el.contentWindow.print = () => window.printed.push(
-                    [...el.contentDocument.querySelectorAll('article')].map(a=>a.textContent));
-            }
-            return result;
+        window.print = () => {
+            const root = document.querySelector('.ml-print-root');
+            const article = root?.querySelector('article');
+            if (!article || !article.offsetHeight || !article.offsetWidth) throw Error('Blank ticket');
+            const meta = article.querySelector('.ml-ticket-meta');
+            window.printed.push({text:article.textContent, station:article.querySelector('h1').textContent,
+                copy:!!article.querySelector('.ml-copy'), old:[...article.querySelectorAll('s')].map(e=>e.textContent),
+                new:[...article.querySelectorAll('.ml-ticket-line b')].map(e=>e.textContent),
+                sameLine:meta.children[0].getBoundingClientRect().top===meta.children[1].getBoundingClientRect().top});
+            window.dispatchEvent(new Event('afterprint'));
         };
     }""")
     auth = page.request.post(base+'/web/session/authenticate', data={
@@ -69,15 +73,20 @@ with sync_playwright() as p:
     try:
         def add(name):
             page.locator('.product').filter(has_text=name).first.click(timeout=45000)
-        def print_batch():
-            with page.expect_response(lambda r: "moonlight.print.batch" in r.url and "/finish" in r.url, timeout=15000) as response:
-                send()
-            assert response.value.json().get('result') is True
         def send():
             page.get_by_role('button',name='Kitchen Print',exact=True).first.click()
+        def print_batch(total):
+            send()
+            page.wait_for_function('n => window.printed.length === n', arg=total, timeout=15000)
+            page.locator('.ml-kitchen-toolbar').wait_for(state='visible')
+            page.wait_for_function("!document.querySelector('.ml-kitchen-toolbar').disabled", timeout=15000)
+            assert not alerts, alerts
         page.locator('.floor-table').first.click(timeout=45000)
         assert stale, 'Expected stale configuration fixture'
         page.locator('.ml-kitchen-toolbar').wait_for(state='visible', timeout=10000)
+        assert page.get_by_role('button',name='Dine In CI',exact=True).count() == 0, 'Manual preset still visible'
+        assert page.get_by_role('button',name='Preset',exact=True).count() == 0
+        print('PRESET_SELECTOR_HIDDEN')
         page.locator('.more-btn:visible').first.click()
         menu = page.locator('.ml-kitchen-action')
         menu.wait_for(state='visible', timeout=10000)
@@ -87,23 +96,21 @@ with sync_playwright() as p:
         menu.wait_for(state='hidden', timeout=5000)
         add('Rice CI')
         add('Tea CI')
-        print_batch()
-        page.wait_for_function('window.printed.length === 1', timeout=15000)
-        pages = page.evaluate('window.printed[0]')
-        assert all('Table 1' in ticket and 'Waiter ' in ticket for ticket in pages), pages
-        assert len(pages)==2 and any('KITCHEN' in x and 'Rice CI' in x for x in pages)
-        assert any('BARISTA' in x and 'Tea CI' in x for x in pages)
-        send()
-        page.wait_for_function('window.printed.length === 1')
-        page.wait_for_timeout(1500)
-        assert not alerts, alerts
-        assert page.evaluate('window.printed.length') == 1
-        for product, section, count in [('Rice CI','KITCHEN',2), ('Tea CI','BARISTA',3)]:
+        print_batch(2)
+        tickets = page.evaluate('window.printed')
+        assert [t['station'] for t in tickets] == ['KITCHEN', 'BARISTA'], tickets
+        assert all('Table 1' in t['text'] and 'Waiter: ' in t['text'] and t['sameLine'] for t in tickets), tickets
+        assert 'Rice CI' in tickets[0]['text'] and 'Tea CI' in tickets[1]['text']
+        assert not any(t['copy'] or t['old'] for t in tickets)
+        print_batch(4)
+        assert all(t['copy'] for t in page.evaluate('window.printed.slice(-2)'))
+        for product, section, count in [('Rice CI','KITCHEN',5), ('Tea CI','BARISTA',6)]:
             add(product)
-            print_batch()
-            page.wait_for_function('n => window.printed.length === n', arg=count, timeout=15000)
+            print_batch(count)
             delta = page.evaluate('window.printed.at(-1)')
-            assert len(delta)==1 and section in delta[0] and '1 × ' + product in delta[0], delta
+            assert delta['station']==section and delta['new']==['1 × '+product] and delta['old']==['1 × '+product], delta
+            assert not delta['copy']
+        print('SEQUENTIAL_TICKETS_COPY_AND_CROSSED_OUT_PASS')
         assert not alerts, alerts
         print('POS_BROWSER_PASS')
     except Exception:
@@ -111,4 +118,5 @@ with sync_playwright() as p:
         raise
     finally:
         browser.close()
+
 

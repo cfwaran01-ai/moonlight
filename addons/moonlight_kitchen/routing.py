@@ -36,3 +36,31 @@ def partial_baseline(before, after, delivered):
     kept = {k: v for k, v in before.items() if v['section'] != delivered}
     kept.update({k: v for k, v in after.items() if v['section'] == delivered})
     return kept
+
+
+def full_pages(rows):
+    """Copy the current quantities without changing the preparation baseline."""
+    pages = {}
+    for key, row in sorted(rows.items()):
+        pages.setdefault(row['section'], []).append({
+            'product': row['product'], 'note': row['note'], 'qty': row['qty'],
+            'cancel': False, 'previous': False,
+        })
+    return pages
+
+
+def with_previous(before, after, pages):
+    """Add display-only crossed-out quantities to stations with real changes."""
+    result = {}
+    for section, items in pages.items():
+        previous = []
+        for key, old in sorted(before.items()):
+            new = after.get(key)
+            if (old['section'] == section and new and new['section'] == section
+                    and old['product_id'] == new['product_id']):
+                shared = min(old['qty'], new['qty'])
+                if shared > 0:
+                    previous.append(dict(product=old['product'], note=old['note'],
+                                         qty=shared, cancel=False, previous=True))
+        result[section] = previous + [dict(item, previous=False) for item in items]
+    return result

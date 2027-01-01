@@ -24,7 +24,7 @@ class History extends Component {
             let job = await call("action_admin_print", [[row.id], mode]);
             if (job?.review) {
                 const lines = Object.entries(job.payload.pages).flatMap(([section, items]) =>
-                    items.map(i => section + (i.cancel ? " CANCEL " : " ADD ") + i.qty + " × " + i.product));
+                    items.filter(i => !i.previous).map(i => section + (i.cancel ? " CANCEL " : " ADD ") + i.qty + " × " + i.product));
                 if (!window.confirm("Approve changes for " + job.payload.order + "?\n" + lines.join("\n"))) return;
                 job = await call("action_admin_print", [[row.id], mode, job.review]);
             }
@@ -38,4 +38,5 @@ class History extends Component {
     }
 }
 registry.category("actions").add("moonlight_kitchen.history", History);
+
 
