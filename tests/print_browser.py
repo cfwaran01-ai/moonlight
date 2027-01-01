@@ -114,7 +114,8 @@ with sync_playwright() as p:
             delta = page.evaluate('window.printed.at(-1)')
             assert delta['station']==section and delta['new']==['1 × '+product] and delta['old']==['1 × '+product], delta
             assert not delta['copy']
-        assert all(t['reference'] == reference for t in page.evaluate('window.printed'))
+        references = [t['reference'] for t in page.evaluate('window.printed')]
+        assert all(value == reference for value in references), references
         print('SHORT_ORDER_NUMBER_STABLE_PASS', reference)
         # Inspect print media with the real Odoo POS stylesheets loaded,
         # not only the screen layout captured at the print-call boundary.

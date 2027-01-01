@@ -43,6 +43,11 @@ class TestPrinting(TestPoSCommon):
         job = claim()
         self.assertEqual(job['payload']['order'], '27.01.001')
         self.assertEqual(order.pos_reference, native_reference)
+        # Reproduce POS sync resending its stale cached value.
+        order.write({'ml_ticket_reference': False})
+        self.assertEqual(order.ml_ticket_reference, job['payload']['order'])
+        order.write({'ml_ticket_reference': '00.00.999'})
+        self.assertEqual(order.ml_ticket_reference, job['payload']['order'])
         self.assertEqual(set(job['payload']['pages']), {'KITCHEN', 'BARISTA'})
         with self.assertRaises(UserError):
             claim()

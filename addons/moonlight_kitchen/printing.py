@@ -48,6 +48,20 @@ class Order(models.Model):
         'unique(company_id, ml_ticket_reference)',
         'The preparation order number must be unique within the company.')
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        # POS sync sends cached fields, notably False for fields created on the
+        # server since the register loaded. Never accept a ticket ID from RPC.
+        return super().create([
+            {key: value for key, value in vals.items() if key != 'ml_ticket_reference'}
+            for vals in vals_list
+        ])
+
+    def write(self, vals):
+        if 'ml_ticket_reference' in vals:
+            vals = {key: value for key, value in vals.items() if key != 'ml_ticket_reference'}
+        return super().write(vals)
+
     def _ticket_reference(self):
         # Called only after _order_for_print has checked access and locked this
         # order. Allocate once; later tickets never consume another number.
@@ -66,7 +80,9 @@ class Order(models.Model):
                RETURNING last_number''',
             (order.company_id.id, period))
         reference = short_reference(period, self.env.cr.fetchone()[0])
-        order.write({'ml_ticket_reference': reference})
+        # Only this private allocator may write the number; bypass our
+        # client-write guard while preserving the rest of Odoo's ORM hooks.
+        super(Order, order).write({'ml_ticket_reference': reference})
         return reference
 
     def _print_rows(self):
