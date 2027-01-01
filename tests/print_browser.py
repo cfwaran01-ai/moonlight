@@ -47,7 +47,7 @@ with sync_playwright() as p:
             const article = root?.querySelector('article');
             if (!article || !article.offsetHeight || !article.offsetWidth) throw Error('Blank ticket');
             const meta = article.querySelector('.ml-ticket-meta');
-            window.printed.push({text:article.textContent, station:article.querySelector('h1').textContent,
+            window.printed.push({html:root.outerHTML, text:article.textContent, station:article.querySelector('h1').textContent,
                 copy:!!article.querySelector('.ml-copy'), old:[...article.querySelectorAll('s')].map(e=>e.textContent),
                 new:[...article.querySelectorAll('.ml-ticket-line b')].map(e=>e.textContent),
                 sameLine:meta.children[0].getBoundingClientRect().top===meta.children[1].getBoundingClientRect().top});
@@ -110,6 +110,15 @@ with sync_playwright() as p:
             delta = page.evaluate('window.printed.at(-1)')
             assert delta['station']==section and delta['new']==['1 × '+product] and delta['old']==['1 × '+product], delta
             assert not delta['copy']
+        # Inspect print media with the real Odoo POS stylesheets loaded,
+        # not only the screen layout captured at the print-call boundary.
+        page.evaluate("document.body.insertAdjacentHTML('beforeend', window.printed[0].html)")
+        page.emulate_media(media='print')
+        layout = page.locator('.ml-print-root article').evaluate('el => ({width:el.offsetWidth,height:el.offsetHeight,visibility:getComputedStyle(el).visibility})')
+        assert layout['width'] > 0 and layout['height'] > 0 and layout['visibility'] == 'visible', layout
+        assert len(page.pdf(print_background=True)) > 3000
+        page.emulate_media(media='screen')
+        page.locator('.ml-print-root').evaluate('el => el.remove()')
         print('SEQUENTIAL_TICKETS_COPY_AND_CROSSED_OUT_PASS')
         assert not alerts, alerts
         print('POS_BROWSER_PASS')

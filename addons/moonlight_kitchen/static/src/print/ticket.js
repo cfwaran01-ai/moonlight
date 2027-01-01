@@ -17,12 +17,12 @@ export function buildTicket(doc, job, section) {
             max-width:100%;padding:1mm;overflow-wrap:anywhere}
         .ml-print-root h1 {text-align:center;font-size:17pt;line-height:1.1;margin:0 0 1mm}
         .ml-print-root .ml-copy {font-size:16pt;font-weight:900;text-align:center;margin:0 0 1mm}
-        .ml-print-root .ml-ticket-meta {display:flex;justify-content:space-between;gap:1mm;white-space:nowrap;font-size:10pt;font-weight:bold}
+        .ml-print-root .ml-ticket-meta {display:flex;justify-content:space-between;gap:1mm;white-space:nowrap;font-size:${data.paper === "58" ? "8" : "10"}pt;font-weight:bold}
         .ml-print-root .ml-ticket-waiter {text-align:center;font-weight:bold;margin:0.5mm 0}
         .ml-print-root .ml-ticket-items {border-top:1px dashed black;border-bottom:1px dashed black;padding:1mm 0}
         .ml-print-root .ml-ticket-line {padding:0.5mm 0;break-inside:avoid}
         .ml-print-root p {white-space:pre-wrap;margin:0.5mm 0}
-        .ml-print-root .ml-ticket-old {text-decoration:line-through;font-weight:normal}
+        .ml-print-root .ml-ticket-old {display:block;text-decoration:line-through;font-weight:normal}
         .ml-print-root .ml-ticket-time {font-size:8pt;text-align:center;margin-top:1mm}
         .ml-print-root .ml-print-next {margin:12px;padding:12px;border:0;background:#222;color:white;border-radius:5px;font:16px sans-serif}
         .ml-print-root .ml-print-next[hidden] {display:none!important}
@@ -30,7 +30,8 @@ export function buildTicket(doc, job, section) {
             @page {margin:0}
             html,body {width:auto!important;height:auto!important;overflow:visible!important;margin:0!important;padding:0!important;background:white!important}
             body > :not(.ml-print-root) {display:none!important}
-            .ml-print-root {display:block!important;position:static!important;inset:auto!important;margin:0!important;padding:0!important;height:auto!important;width:auto!important;overflow:visible!important;z-index:auto!important}
+            body > section.ml-print-root {display:block!important;position:static!important;inset:auto!important;margin:0!important;padding:0!important;height:auto!important;width:auto!important;overflow:visible!important;z-index:auto!important}
+            body > section.ml-print-root, body > section.ml-print-root * {visibility:visible!important}
             .ml-print-root article {max-width:none!important;break-inside:auto}
             .ml-print-root .ml-print-next {display:none!important}
         }`;
@@ -47,7 +48,7 @@ export function buildTicket(doc, job, section) {
     if (data.reprint) add(page, "div", "(COPY)", "ml-copy");
     const meta = add(page, "div", undefined, "ml-ticket-meta");
     add(meta, "span", "Table " + data.table);
-    add(meta, "span", "Order " + data.order);
+    add(meta, "span", "Order " + String(data.order).replace(/^Order\s+/i, ""));
     add(page, "p", "Waiter: " + data.waiter, "ml-ticket-waiter");
     const items = add(page, "div", undefined, "ml-ticket-items");
     for (const item of data.pages[section] || []) {
