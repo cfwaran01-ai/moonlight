@@ -34,3 +34,15 @@ class Sections(TestCase):
         partial = routing['partial_baseline'](before, after, 'KITCHEN')
         self.assertEqual(list(changes(partial, after)), ['BARISTA'])
         self.assertEqual(changes(partial, after)['BARISTA'][0]['qty'], 1)
+
+    def test_updated_ticket_old_quantities_display_only(self):
+        before = {'a': item('Dinner', 2), 'b': item('Hot')}
+        after = {'a': item('Dinner', 3), 'b': item('Hot')}
+        pages = routing['with_previous'](before, after, changes(before, after))
+        self.assertEqual(list(pages), ['KITCHEN'])
+        self.assertEqual([(x['qty'], x['previous']) for x in pages['KITCHEN']], [(2, True), (1, False)])
+        copies = routing['full_pages'](after)
+        self.assertEqual(copies['KITCHEN'][0]['qty'], 3)
+        self.assertFalse(copies['KITCHEN'][0]['previous'])
+        self.assertEqual(copies['BARISTA'][0]['qty'], 1)
+

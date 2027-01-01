@@ -26,31 +26,55 @@ class TestPrinting(TestPoSCommon):
                                        name=category.name, note='No salt')
         api = self.env['moonlight.print.batch'].with_user(cashier)
 
-        def claim():
+        def claim(retry=False):
             order.last_order_preparation_change = json.dumps({'lines': rows})
-            return api.claim(order.id, self.pos_session.id, rows)
+            return api.claim(order.id, self.pos_session.id, rows, retry)
 
-        def confirm(job, ok="submitted"):
-            self.assertTrue(api.finish(job['id'], job['token'], ok))
+        def ack(job, outcome):
+            self.assertTrue(api.finish(job['id'], job['token'], outcome))
+
+        def complete(job, operator=api):
+            for section in ('KITCHEN', 'BARISTA'):
+                if section in job['payload']['pages']:
+                    self.assertTrue(operator.finish(job['id'], job['token'], 'submitted:' + section))
 
         job = claim()
         self.assertEqual(set(job['payload']['pages']), {'KITCHEN', 'BARISTA'})
         with self.assertRaises(UserError):
             claim()
-        confirm(job, False)
-        retry = claim()
+        with self.assertRaises(UserError):
+            api.finish(job['id'], job['token'], 'submitted:BARISTA')
+        ack(job, 'failed:KITCHEN')
+        retry = claim(True)
         self.assertEqual(retry['payload'], job['payload'])
-        confirm(retry, 'KITCHEN')
-        missing = claim()
+        ack(retry, 'submitted:KITCHEN')
+        ack(retry, 'submitted:KITCHEN')
+        self.assertEqual(api.sudo().browse(retry['id']).status, 'pending')
+        with self.assertRaises(UserError):
+            claim()
+        ack(retry, 'failed:BARISTA')
+        missing = claim(True)
         self.assertEqual(list(missing['payload']['pages']), ['BARISTA'])
-        confirm(missing)
-        confirm(missing)  # acknowledgement retry must not cause a fresh print
+        complete(missing)
+        complete(missing)
         self.assertEqual(api.sudo().browse(missing['id']).status, 'submitted')
-        self.assertFalse(claim())
+        # A deliberate unchanged click is a replacement copy, not new preparation.
+        replacement = claim()
+        self.assertTrue(replacement['payload']['reprint'])
+        self.assertEqual(set(replacement['payload']['pages']), {'KITCHEN', 'BARISTA'})
+        ack(replacement, 'submitted:KITCHEN')
+        ack(replacement, 'failed:BARISTA')
+        copy_retry = claim(True)
+        self.assertTrue(copy_retry['payload']['reprint'])
+        self.assertEqual(list(copy_retry['payload']['pages']), ['BARISTA'])
+        complete(copy_retry)
         rows['Tea']['quantity'] = 3
         more = claim()
-        self.assertEqual(more['payload']['pages']['BARISTA'][0]['qty'], 2)
-        confirm(more)
+        self.assertEqual(list(more['payload']['pages']), ['BARISTA'])
+        self.assertEqual([(line['qty'], line['previous']) for line in more['payload']['pages']['BARISTA']],
+                         [(1, True), (2, False)])
+        self.assertFalse(more['payload']['reprint'])
+        complete(more)
         batch = api.browse(more['id'])
         with self.assertRaises(AccessError):
             batch.action_admin_print('copy')
@@ -59,7 +83,7 @@ class TestPrinting(TestPoSCommon):
         admin = batch.with_user(approver)
         copy = admin.action_admin_print('copy')
         self.assertTrue(copy['payload']['reprint'])
-        self.assertTrue(admin.finish(copy['id'], copy['token'], 'submitted'))
+        complete(copy, admin)
         order.state = 'cancel'
         with self.assertRaises(AccessError):
             batch.action_admin_print('cancel')
@@ -68,6 +92,5 @@ class TestPrinting(TestPoSCommon):
             admin.action_admin_print('cancel', 'stale')
         cancel = admin.action_admin_print('cancel', review['review'])
         self.assertTrue(cancel['payload']['pages']['KITCHEN'][0]['cancel'])
-        self.assertTrue(admin.finish(cancel['id'], cancel['token'], 'submitted'))
+        complete(cancel, admin)
         self.assertFalse(admin.action_admin_print('cancel'))
-

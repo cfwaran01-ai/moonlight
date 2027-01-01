@@ -6,12 +6,12 @@
         <button class="btn btn-secondary" t-if="state.offset" t-on-click="() => this.load(state.offset - 50)">Newer</button>
         <button class="btn btn-secondary" t-if="state.rows.length === 50" t-on-click="() => this.load(state.offset + 50)">Older</button>
         <section class="card p-3 my-2" t-foreach="state.rows" t-as="r" t-key="r.id">
-            <strong>#<t t-esc="r.id"/> · <t t-esc="r.ref"/> · <t t-esc="r.status === 'submitted' ? 'Browser request sent' : r.status"/> <t t-if="r.delivered"> · Printed <t t-esc="r.delivered"/></t> <t t-if="r.copy">REPRINT</t></strong>
+            <strong>#<t t-esc="r.id"/> · <t t-esc="r.ref"/> · <t t-esc="r.status === 'submitted' ? 'Browser request sent' : r.status"/> <t t-if="r.delivered"> · Recorded <t t-esc="r.delivered"/></t> <t t-if="r.copy">(COPY)</t></strong>
             <span><t t-esc="r.date"/> UTC · <t t-esc="r.operator"/> · Table <t t-esc="r.payload.table"/></span>
             <span t-if="r.approved">Approved by <t t-esc="r.approved"/></span>
             <div t-foreach="Object.keys(r.payload.pages)" t-as="section" t-key="section">
                 <b t-esc="section"/>
-                <span t-foreach="r.payload.pages[section]" t-as="line" t-key="line_index">
+                <span t-foreach="r.payload.pages[section]" t-as="line" t-key="line_index" t-att-class="line.previous ? 'text-decoration-line-through' : ''">
                     <t t-if="line.cancel"> CANCEL </t> <t t-esc="line.qty"/> × <t t-esc="line.product"/> ·
                 </span>
             </div>
@@ -26,4 +26,5 @@
     </main>
 </t>
 </templates>
+
 
