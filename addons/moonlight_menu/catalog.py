@@ -1,6 +1,8 @@
 import os
 from urllib.parse import urlsplit
 
+LIVE_MENU_ORIGIN = 'https://moonlightcafe-api.levelrosemary64.chatgpt.site'
+
 import requests
 from odoo import api, fields, models
 from odoo.exceptions import UserError
@@ -118,27 +120,38 @@ class Menu(models.Model):
                 'params': {'message': 'Sync queued. Refresh history for results.', 'type': 'info'}}
 
     def _publish(self):
-        # Serialize publishers. Only committed catalog edits are read by the cron.
+        # Serialize publishers; publish the same committed catalog revision to both menus.
         self.env.cr.execute('SELECT id FROM moonlight_menu WHERE id=%s FOR UPDATE', [self.id])
         log = self.env['moonlight.menu.log'].sudo().create({'menu_id': self.id})
-        origin = os.getenv('ML_MENU_ORIGIN', '')
-        key = os.getenv('ML_MENU_TOKEN', '')
+        endpoints = [('test', os.getenv('ML_MENU_ORIGIN', ''), os.getenv('ML_MENU_TOKEN', ''))]
+        live_token = os.getenv('ML_MENU_LIVE_TOKEN', '')
+        if live_token:
+            endpoints.append(('live', LIVE_MENU_ORIGIN, live_token))
         try:
-            parsed = urlsplit(origin)
-            if (parsed.scheme != 'https' or not parsed.hostname or parsed.username or
-                    parsed.path or parsed.query or parsed.fragment or len(key) < 32):
-                log.result = 'Invalid ML_MENU_ORIGIN or ML_MENU_TOKEN'
-                return
             payload = self._snapshot()
             payload['revision'] = log.id
-            response = requests.put(origin + '/api/integration/catalog', json=payload,
-                                    headers={'Authorization': 'Bearer ' + key},
-                                    timeout=(3, 10), allow_redirects=False)
-            if response.status_code == 200 and response.json().get('revision') == log.id:
-                self.last_success = fields.Datetime.now()
-                log.result = 'Published %d products' % len(payload['items'])
-                return
-            log.result = 'Publication refused (HTTP %s)' % response.status_code
-        except (ValueError, requests.RequestException, UserError, AttributeError) as exc:
+        except (ValueError, UserError, AttributeError) as exc:
             log.result = 'Publication failed (%s)' % type(exc).__name__
+            return
+        results = []
+        for label, origin, key in endpoints:
+            try:
+                parsed = urlsplit(origin)
+                if (parsed.scheme != 'https' or not parsed.hostname or parsed.username or
+                        parsed.path or parsed.query or parsed.fragment or len(key) < 32):
+                    results.append('%s: Invalid integration configuration' % label)
+                    continue
+                response = requests.put(origin + '/api/integration/catalog', json=payload,
+                                        headers={'Authorization': 'Bearer ' + key},
+                                        timeout=(3, 10), allow_redirects=False)
+                if response.status_code == 200 and response.json().get('revision') == log.id:
+                    results.append('Published %d products' % len(payload['items']) if label == 'test'
+                                   else 'live: Published %d products' % len(payload['items']))
+                else:
+                    results.append('%s: Publication refused (HTTP %s)' % (label, response.status_code))
+            except (ValueError, requests.RequestException, AttributeError) as exc:
+                results.append('%s: Publication failed (%s)' % (label, type(exc).__name__))
+        if all('Published' in result for result in results):
+            self.last_success = fields.Datetime.now()
+        log.result = '; '.join(results)
         # Next scheduled reconciliation retries from current data.
