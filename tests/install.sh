@@ -1,7 +1,6 @@
 #!/bin/sh
 set -eu
 sh tests/finance_ci.sh
-if [ "${GITHUB_ACTIONS:-}" = true ]; then python -m pip install pillow; fi
 python tests/test_saver_settings.py
 node tests/saver_settings_client.mjs
 log=$(mktemp)
