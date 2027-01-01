@@ -20,14 +20,14 @@ const browser={document,confirm:()=>{throw Error("Unexpected confirmation");},
         window.dispatchEvent(new Event("afterprint"));
     };}};
 const ack=async(id,key,ok)=>{results.push(ok);return true;};
-const job={id:4,token:"fixture",payload:{table:9,order:"O-3",waiter:"Sam",paper:"58",sequential:true,
+const job={id:4,token:"fixture",payload:{table:9,order:"27.01.001",waiter:"Sam",paper:"58",sequential:true,
     pages:{KITCHEN:[{product:"Rice",qty:1,previous:true},{product:"Rice",qty:1}],BARISTA:[{product:"Tea <hot>",qty:2,note:"No milk",price:123.45}]}}};
 try {
     await dispatch(job,ack,browser);
     test(prints.length===2 && prints[0].text.includes("KITCHEN") && prints[1].text.includes("BARISTA"));
     test(prints[0].old===1 && prints[1].old===0);
     test(prints[1].text.includes("2 × Tea <hot>") && prints[1].text.includes("No milk") && !prints[1].text.includes("123.45"));
-    test(prints[0].text.includes("Table 9Order O-3Waiter: Sam"));
+    test(prints.every(p=>p.text.includes("Table 9Order 27.01.001Waiter: Sam")));
     unavailable=true;
     let retryable=false;
     try {await dispatch(job,ack,browser);} catch(e){retryable=e.retryable;}
