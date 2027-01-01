@@ -1,4 +1,5 @@
 import json
+from datetime import datetime
 from odoo import Command
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import tagged
@@ -17,7 +18,7 @@ class TestPrinting(TestPoSCommon):
                            'ml_drinks': [Command.set(categories[1:].ids)]})
         self.open_new_session()
         order = self.env['pos.order'].create(dict(session_id=self.pos_session.id,
-            amount_total=0, amount_paid=0, amount_tax=0, amount_return=0))
+            date_order=datetime(2027, 1, 1, 9), amount_total=0, amount_paid=0, amount_tax=0, amount_return=0))
         rows = {}
         for category in categories:
             product = self.create_product(category.name, self.categ_basic, 10)
@@ -38,7 +39,10 @@ class TestPrinting(TestPoSCommon):
                 if section in job['payload']['pages']:
                     self.assertTrue(operator.finish(job['id'], job['token'], 'submitted:' + section))
 
+        native_reference = order.pos_reference
         job = claim()
+        self.assertEqual(job['payload']['order'], '27.01.001')
+        self.assertEqual(order.pos_reference, native_reference)
         self.assertEqual(set(job['payload']['pages']), {'KITCHEN', 'BARISTA'})
         with self.assertRaises(UserError):
             claim()
@@ -60,6 +64,7 @@ class TestPrinting(TestPoSCommon):
         self.assertEqual(api.sudo().browse(missing['id']).status, 'submitted')
         # A deliberate unchanged click is a replacement copy, not new preparation.
         replacement = claim()
+        self.assertEqual(replacement['payload']['order'], job['payload']['order'])
         self.assertTrue(replacement['payload']['reprint'])
         self.assertEqual(set(replacement['payload']['pages']), {'KITCHEN', 'BARISTA'})
         ack(replacement, 'submitted:KITCHEN')
@@ -73,6 +78,7 @@ class TestPrinting(TestPoSCommon):
         self.assertEqual(list(more['payload']['pages']), ['BARISTA'])
         self.assertEqual([(line['qty'], line['previous']) for line in more['payload']['pages']['BARISTA']],
                          [(1, True), (2, False)])
+        self.assertEqual(more['payload']['order'], job['payload']['order'])
         self.assertFalse(more['payload']['reprint'])
         complete(more)
         batch = api.browse(more['id'])
@@ -82,6 +88,7 @@ class TestPrinting(TestPoSCommon):
                                  company_id=self.company.id, company_ids=[Command.set(self.company.ids)])
         admin = batch.with_user(approver)
         copy = admin.action_admin_print('copy')
+        self.assertEqual(copy['payload']['order'], job['payload']['order'])
         self.assertTrue(copy['payload']['reprint'])
         complete(copy, admin)
         order.state = 'cancel'
@@ -94,3 +101,31 @@ class TestPrinting(TestPoSCommon):
         self.assertTrue(cancel['payload']['pages']['KITCHEN'][0]['cancel'])
         complete(cancel, admin)
         self.assertFalse(admin.action_admin_print('cancel'))
+
+
+    def test_monthly_reference(self):
+        self.config = self.basic_config
+        self.open_new_session()
+
+        def create_order(date):
+            return self.env['pos.order'].create(dict(
+                session_id=self.pos_session.id, date_order=date,
+                amount_total=0, amount_paid=0, amount_tax=0, amount_return=0))
+
+        def number(order):
+            order._print_lock()
+            return order._ticket_reference()
+
+        january = create_order(datetime(2027, 1, 31, 20, 59, 59))
+        february = create_order(datetime(2027, 1, 31, 21))
+        another = create_order(datetime(2027, 1, 31, 21, 1))
+        self.assertFalse(january.ml_ticket_reference)
+        self.assertEqual(number(january), '27.01.001')
+        self.assertEqual(number(february), '27.02.001')
+        self.assertEqual(number(another), '27.02.002')
+        self.assertEqual(number(january), '27.01.001')
+        self.env.cr.execute(
+            "UPDATE moonlight_print_month SET last_number=999 WHERE company_id=%s AND period=%s",
+            (self.company.id, '2027-02'))
+        self.assertEqual(number(create_order(datetime(2027, 2, 1, 1))), '27.02.1000')
+        self.assertEqual(number(another), '27.02.002')

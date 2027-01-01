@@ -6,6 +6,7 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 from .routing import changes, tickets, partial_baseline, full_pages, with_previous
 from .snapshot import notes
+from .ticket_number import business_month, short_reference
 
 
 class Config(models.Model):
@@ -41,6 +42,32 @@ class Order(models.Model):
     _inherit = 'pos.order'
 
     ml_print_sequence = fields.Integer(copy=False, readonly=True)
+    ml_ticket_reference = fields.Char(string='Preparation order number', copy=False,
+                                     readonly=True, index=True, groups='base.group_system')
+    _unique_ml_ticket_reference = models.Constraint(
+        'unique(company_id, ml_ticket_reference)',
+        'The preparation order number must be unique within the company.')
+
+    def _ticket_reference(self):
+        # Called only after _order_for_print has checked access and locked this
+        # order. Allocate once; later tickets never consume another number.
+        order = self.sudo()
+        if order.ml_ticket_reference:
+            return order.ml_ticket_reference
+        period = business_month(order.date_order or fields.Datetime.now())
+        # A unique company/month row serializes different orders, including
+        # requests from multiple registers. PostgreSQL detects concurrent
+        # repeatable-read conflicts and Odoo retries the transaction.
+        self.env.cr.execute(
+            '''INSERT INTO moonlight_print_month (company_id, period, last_number)
+               VALUES (%s, %s, 1)
+               ON CONFLICT (company_id, period) DO UPDATE
+               SET last_number = moonlight_print_month.last_number + 1
+               RETURNING last_number''',
+            (order.company_id.id, period))
+        reference = short_reference(period, self.env.cr.fetchone()[0])
+        order.write({'ml_ticket_reference': reference})
+        return reference
 
     def _print_rows(self):
         self.ensure_one()
@@ -73,7 +100,19 @@ class Order(models.Model):
         self.env.cr.execute('UPDATE pos_order SET ml_print_sequence=COALESCE(ml_print_sequence,0)+1 WHERE id=%s RETURNING id', (self.id,))
         if not self.env.cr.fetchone():
             raise UserError('Order no longer available.')
-        self.invalidate_recordset(['ml_print_sequence'])
+        self.invalidate_recordset(['ml_print_sequence', 'ml_ticket_reference'])
+
+
+class PrintMonth(models.Model):
+    _name = 'moonlight.print.month'
+    _description = 'Preparation order monthly counter (internal)'
+    _log_access = False
+
+    company_id = fields.Many2one('res.company', required=True, ondelete='cascade')
+    period = fields.Char(required=True)
+    last_number = fields.Integer(required=True)
+    _unique_month = models.Constraint(
+        'unique(company_id, period)', 'Only one preparation counter per company and month.')
 
 
 class Batch(models.Model):
@@ -143,7 +182,7 @@ class Batch(models.Model):
         if copy:
             if self.status not in ('printed', 'submitted') or self.reprint:
                 raise UserError('Choose an original submitted or confirmed batch.')
-            payload = dict(self.payload, reprint=True, sequential=True)
+            payload = dict(self.payload, order=order._ticket_reference(), reprint=True, sequential=True)
             after = before
         else:
             after = order._print_rows()
@@ -176,7 +215,7 @@ class Batch(models.Model):
                 return False
             raw = json.loads(order.last_order_preparation_change or '{}')
             payload = dict(pages=pages, table=order.table_id.table_number or 'Takeaway',
-                           order=order.pos_reference or order.name or str(order.id),
+                           order=order._ticket_reference(),
                            waiter=order.employee_id.name or order.user_id.name,
                            note=notes(raw.get('internal_note'), raw.get('general_customer_note')),
                            paper=order.config_id.ml_paper, reprint=copy, sequential=True)

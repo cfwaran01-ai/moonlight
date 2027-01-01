@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+python tests/test_ticket_number.py
 node tests/kitchen_client.mjs
 node tests/kitchen_print_client.mjs
 node tests/print_dispatch_client.mjs

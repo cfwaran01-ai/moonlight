@@ -1,5 +1,6 @@
 """Run only against the disposable CI Odoo instance on loopback."""
 import os
+import re
 import shutil
 import subprocess
 from playwright.sync_api import sync_playwright
@@ -48,7 +49,7 @@ with sync_playwright() as p:
             if (!article || !article.offsetHeight || !article.offsetWidth) throw Error('Blank ticket');
             const meta = article.querySelector('.ml-ticket-meta');
             window.printed.push({html:root.outerHTML, text:article.textContent, station:article.querySelector('h1').textContent,
-                copy:!!article.querySelector('.ml-copy'), old:[...article.querySelectorAll('s')].map(e=>e.textContent),
+                reference:meta.children[1].textContent, copy:!!article.querySelector('.ml-copy'), old:[...article.querySelectorAll('s')].map(e=>e.textContent),
                 new:[...article.querySelectorAll('.ml-ticket-line b')].map(e=>e.textContent),
                 sameLine:meta.children[0].getBoundingClientRect().top===meta.children[1].getBoundingClientRect().top});
             window.dispatchEvent(new Event('afterprint'));
@@ -102,6 +103,9 @@ with sync_playwright() as p:
         assert all('Table 1' in t['text'] and 'Waiter: ' in t['text'] and t['sameLine'] for t in tickets), tickets
         assert 'Rice CI' in tickets[0]['text'] and 'Tea CI' in tickets[1]['text']
         assert not any(t['copy'] or t['old'] for t in tickets)
+        reference = tickets[0]['reference']
+        assert re.fullmatch(r'Order \d{2}\.\d{2}\.\d{3,}', reference), reference
+        assert tickets[1]['reference'] == reference
         print_batch(4)
         assert all(t['copy'] for t in page.evaluate('window.printed.slice(-2)'))
         for product, section, count in [('Rice CI','KITCHEN',5), ('Tea CI','BARISTA',6)]:
@@ -110,6 +114,8 @@ with sync_playwright() as p:
             delta = page.evaluate('window.printed.at(-1)')
             assert delta['station']==section and delta['new']==['1 × '+product] and delta['old']==['1 × '+product], delta
             assert not delta['copy']
+        assert all(t['reference'] == reference for t in page.evaluate('window.printed'))
+        print('SHORT_ORDER_NUMBER_STABLE_PASS', reference)
         # Inspect print media with the real Odoo POS stylesheets loaded,
         # not only the screen layout captured at the print-call boundary.
         page.evaluate("document.body.insertAdjacentHTML('beforeend', window.printed[0].html)")

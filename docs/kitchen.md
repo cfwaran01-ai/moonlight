@@ -38,3 +38,15 @@ Use an isolated database and matching filestore. With all test registers closed,
 Run python -m unittest discover -s tests and node tests/kitchen_client.mjs locally. The GitHub Actions install job also runs tests/print_ci.sh with disposable PostgreSQL, Odoo and headless Chrome. Browser tests capture the document at the print boundary. Test with the actual printer before service.
 
 
+
+### Compact order number
+
+New preparation print requests display `YY.MM.NNN`, for example
+`27.01.001`. This is a stored per-company order reference, assigned once at
+the first preparation print request. The period is the order's date in
+Africa/Mogadishu; each new month starts at 001 and numbers above 999 expand
+without truncation. Kitchen, Barista, retries, additions, cancellations and
+replacement copies share that reference. Historical batch payloads and Odoo's
+native POS references are not rewritten; a legacy order gets a new compact
+reference when a new print request is prepared. Monthly counters are allocated
+atomically in PostgreSQL inside the print transaction under unique constraints.

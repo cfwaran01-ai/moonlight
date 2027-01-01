@@ -33,7 +33,7 @@ function fixture({unavailable=false, throws=false, omitAfterprint=false} = {}) {
     };
     return {browser,calls,roots,timers};
 }
-const payload={table:51,order:"TEST",waiter:"QA",paper:"80",sequential:true,
+const payload={table:51,order:"27.01.001",waiter:"QA",paper:"80",sequential:true,
     pages:{BARISTA:[{qty:2,product:"Tea",note:"No milk"}],KITCHEN:[{qty:1,product:"Rice",previous:true},{qty:1,product:"Rice"}]}};
 const job={id:42,token:"test",payload};
 {
@@ -47,6 +47,10 @@ const job={id:42,token:"test",payload};
     },f.browser);
     assert.deepEqual(f.calls,["print:KITCHEN","submitted:KITCHEN","submitted:KITCHEN","print:BARISTA","submitted:BARISTA"]);
     assert.equal(f.roots.length,2);
+    for (const root of f.roots) {
+        const meta = root.children.find(e=>e.tag==="article").children.find(e=>e.className==="ml-ticket-meta");
+        assert.deepEqual(meta.children.map(e=>e.textContent), ["Table 51", "Order 27.01.001"]);
+    }
     assert.equal(f.roots[0].children.find(e=>e.tag==="article").children[0].textContent,"KITCHEN");
     assert.equal(f.roots.every(r=>r.removed),true);
     await dispatch(false,()=>{throw Error("No empty tickets");},f.browser);
