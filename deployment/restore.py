@@ -279,15 +279,16 @@ def main():
     args=['odoo','-c',config.name,'-d',DB,'--db-filter=^moonlight_restore$','--no-database-list',
           '--addons-path=/mnt/extra-addons','--data-dir=/var/lib/odoo','--max-cron-threads=0',
           '--proxy-mode','--http-port=8069']
-    targets = {'moonlight_online': '19.0.1.5.0', 'moonlight_kitchen': '19.0.1.3.0'}
+    targets = {'moonlight_online': '19.0.1.5.0', 'moonlight_kitchen': '19.0.1.3.0', 'moonlight_pos_saver': '19.0.1.1.0'}
     supported = {
         'moonlight_online': {'19.0.1.0.0', '19.0.1.1.0', '19.0.1.2.0', '19.0.1.3.0', '19.0.1.4.0', targets['moonlight_online']},
         'moonlight_kitchen': {'19.0.1.1.0', '19.0.1.2.0', targets['moonlight_kitchen']},
+        'moonlight_pos_saver': {'19.0.1.0.0', targets['moonlight_pos_saver']},
     }
 
     def inventory():
         with psycopg2.connect(dbname=DB) as db, db.cursor() as cur:
-            cur.execute("SELECT name,latest_version FROM ir_module_module WHERE name IN ('moonlight_online','moonlight_kitchen') AND state='installed'")
+            cur.execute("SELECT name,latest_version FROM ir_module_module WHERE name IN ('moonlight_online','moonlight_kitchen','moonlight_pos_saver') AND state='installed'")
             installed = dict(cur.fetchall())
             records = {}
             for table in ('restaurant_floor','restaurant_table','hr_employee','res_users','pos_order'):
@@ -301,10 +302,10 @@ def main():
             check(all(installed.get(m) in supported[m] for m in targets), 'Unexpected module version')
             backup(ROOT, DB, FILES, 'pre-print-access-'+str(time.time_ns()))
             subprocess.run(args+['--no-http','--stop-after-init','--without-demo=all','-u',
-                                 'moonlight_kitchen,moonlight_online'],check=True)
+                                 ','.join(sorted(m for m in targets if installed.get(m) != targets[m]))],check=True)
             installed, after = inventory()
-            check(installed==targets and before==after,'Print/access upgrade verification failed')
-            print('Print/access upgrade verified; existing records preserved',flush=True)
+            check(installed==targets and before==after,'Module upgrade verification failed')
+            print('Module upgrade verified; existing records preserved',flush=True)
     if not (folder/'upgraded').exists():
         subprocess.run(args+['--no-http','--stop-after-init','--without-demo=all','-i','moonlight_online','-u',','.join(sorted(MODULES))],check=True)
         with psycopg2.connect(dbname=DB) as db, db.cursor() as c:
