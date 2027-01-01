@@ -153,8 +153,27 @@ class TestOnline(TestPoSCommon):
         self.assertEqual(set(pages),{'KITCHEN','BARISTA'})
         self.assertEqual(pages['KITCHEN'][0]['note'],'No salt')
         self.assertEqual(pages['BARISTA'][0]['qty'],2)
-        self.assertTrue(batches.finish(job['id'],job['token'],True))
-        self.assertFalse(batches.claim(order.id,self.pos_session.id,rows))
+        for section in ('KITCHEN', 'BARISTA'):
+            self.assertTrue(batches.finish(job['id'], job['token'], 'submitted:' + section))
+        original = batches.sudo().browse(job['id'])
+        before = original.baseline
+        copy = batches.claim(order.id, self.pos_session.id, rows)
+        self.assertTrue(copy['payload']['reprint'])
+        self.assertEqual(copy['payload']['pages']['BARISTA'][0]['qty'], 2)
+        for section in ('KITCHEN', 'BARISTA'):
+            self.assertTrue(batches.finish(copy['id'], copy['token'], 'submitted:' + section))
+        self.assertEqual(original.baseline, before)
+        self.assertTrue(batches.sudo().browse(copy['id']).reprint)
+        # An item added after a replacement copy is still an ordinary delta.
+        dinner = next(row for row in rows.values() if row['product_id'] == meal.id)
+        dinner['quantity'] = 2
+        order.last_order_preparation_change = json.dumps({'lines': rows})
+        updated = batches.claim(order.id, self.pos_session.id, rows)
+        self.assertFalse(updated['payload']['reprint'])
+        self.assertEqual(list(updated['payload']['pages']), ['KITCHEN'])
+        self.assertEqual([(x['qty'], x['previous']) for x in updated['payload']['pages']['KITCHEN']],
+                         [(1, True), (1, False)])
+        self.assertTrue(batches.finish(updated['id'], updated['token'], 'submitted:KITCHEN'))
 
     def test_floor_access_and_claim(self):
         other = self.env['restaurant.floor'].sudo().create(dict(name='Other',pos_config_ids=[Command.link(self.config.id)]))
