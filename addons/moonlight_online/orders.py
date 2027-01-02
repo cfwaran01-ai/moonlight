@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 import logging
 import os
 import re
@@ -91,9 +91,15 @@ class Online(models.Model):
         # Never acknowledge an order against a different source. Each source has its own ID namespace.
         done = self.search([('status','!=','pending'),('acknowledged','=',False),
                             ('reference','=like' if live else 'not like','ML-LIVE-%')],limit=50)
+        # Send previously committed reservations only. A retry must never publish
+        # the number of a rolled-back transaction.
+        waiting = self.search([('status', '=', 'pending'),
+                               ('reference', '=like' if live else 'not like', 'ML-LIVE-%')], limit=100)
+        numbers = [{'id': row.reference, 'number': row.payload['monthly_number']}
+                   for row in waiting | done if row.payload.get('monthly_number')]
         response = requests.post(origin+'/api/integration/orders',
             headers={'Authorization':'Bearer '+token},timeout=(2,5),allow_redirects=False,
-            json={'decisions':[{'id':x.reference,'status':x.status} for x in done]})
+            json={'numbers': numbers, 'decisions':[{'id':x.reference,'status':x.status} for x in done]})
         response.raise_for_status()
         data = response.json()
         pending, ack = data.get('pending'), data.get('ack',[])
@@ -105,8 +111,24 @@ class Online(models.Model):
                 raise ValueError('Invalid order reference')
         done.filtered(lambda r:r.reference in ack).write({'acknowledged':True})
         for item in pending:
-            if not self.search_count([('reference','=',item['id'])]):
-                self.create({'reference':item['id'],'payload':item})
+            row = self.search([('reference', '=', item['id'])], limit=1)
+            if row and (row.status != 'pending' or row.payload.get('monthly_number')):
+                continue
+            payload = self._numbered_payload(row.payload if row else item)
+            if row:
+                row.write({'payload': payload})
+            else:
+                self.create({'reference':item['id'],'payload':payload})
+
+    @api.model
+    def _numbered_payload(self, item):
+        company = self.env.ref('moonlight_menu.settings').register_id.company_id
+        created = fields.Datetime.now()
+        stamp = item.get('created')
+        if type(stamp) is int and 946684800000 <= stamp <= 4102444800000:
+            created = datetime.fromtimestamp(stamp / 1000, timezone.utc)
+        number = self.env['pos.order']._reserve_monthly_number(company, created)
+        return dict(item, monthly_number=number, monthly_company=company.id)
 
     @api.model
     def _session(self, session_id):
@@ -132,6 +154,8 @@ class Online(models.Model):
 
     def _display_number(self):
         self.ensure_one()
+        if self.payload.get('monthly_number'):
+            return self.payload['monthly_number']
         number = self.payload.get('number')
         if type(number) is int and number > 0:
             return f'#{number:04d}'
@@ -263,11 +287,15 @@ class Online(models.Model):
                 price_subtotal=amount,price_subtotal_incl=amount,full_product_name=product['name'],
                 customer_note=note(item),
                 uuid=str(uuid.uuid4()),tax_ids=[Command.set(p.taxes_id.filtered(lambda t:t.company_id==session.company_id).ids)])))
+        reserved = data.get('monthly_number')
+        if reserved and data.get('monthly_company') != session.company_id.id:
+            raise UserError('The order belongs to another company.')
+        number = self.env['pos.order']._reserved_menu_number(reserved) if reserved else False
         ref, tracking = config._get_next_order_refs()
         order = self.env['pos.order'].create(dict(session_id=session.id,company_id=session.company_id.id,
             employee_id=employee.id,user_id=self.env.uid,table_id=table_id or False,lines=lines,
             preset_id=self._online_preset(config, False),
-            pos_reference=ref,tracking_number=tracking,uuid=str(uuid.uuid4()),
+            ml_ticket_reference=number,pos_reference=ref,tracking_number=tracking,uuid=str(uuid.uuid4()),
             pricelist_id=config.pricelist_id.id,amount_tax=0,amount_paid=0,amount_return=0,amount_total=0,
             state='draft',general_customer_note=note(data),floating_order_name='Online '+self._display_number()))
         for line in order.lines:

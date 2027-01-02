@@ -50,6 +50,32 @@ class TestOnline(TestPoSCommon):
         key = self.queue.claim_online(self.pos_session.id,ref) if accept else False
         return self.queue.assign_online(self.pos_session.id,ref,self.staff.id,accept,self.table.id if accept else False,key)
 
+    def test_live_exchange_replays_the_committed_number(self):
+        ref = 'ML-LIVE-' + 'A' * 32
+        item = dict(self.row.payload, id=ref, created=1798837200000,
+                    monthly_number='00.00.999')
+        queue = self.queue.sudo()
+        with patch('odoo.addons.moonlight_online.orders.requests.post') as post:
+            post.return_value.json.return_value = {'pending': [item], 'ack': []}
+            queue._exchange_source('https://example.invalid', 'test', True)
+            row = queue.search([('reference', '=', ref)])
+            number = row._display_number()
+            self.assertTrue(number.startswith('27.01.'))
+            queue._exchange_source('https://example.invalid', 'test', True)
+            self.assertIn({'id': ref, 'number': number}, post.call_args.kwargs['json']['numbers'])
+            self.assertEqual(row._display_number(), number)
+
+    def test_reserved_number_survives_acceptance(self):
+        reserve = self.env['pos.order']._reserve_monthly_number
+        number = reserve(self.company, self.row.create_date)
+        self.row.payload = dict(self.row.payload, monthly_number=number, monthly_company=self.company.id)
+        self.assertEqual(self.row._display_number(), number)
+        order = self.env['pos.order'].browse(self._decide('A'))
+        self.assertEqual(order.ml_ticket_reference, number)
+        self.assertEqual(order._ticket_reference(), number)
+        self.assertNotEqual(order.pos_reference, number)
+        self.assertEqual(self.row.reference, 'A')
+
     def test_dine(self):
         self.row.payload = dict(self.row.payload, number=42)
         inbox = self.queue.inbox(self.pos_session.id)['orders']
