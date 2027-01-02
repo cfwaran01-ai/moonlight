@@ -38,24 +38,45 @@ class Config(models.Model):
                 raise ValidationError('Use distinct sections and disable native preparation printers to prevent duplicates.')
 
 
+class _ReservedNumber(str):
+    """Internal marker. JSON-RPC can only supply ordinary strings."""
+
+
 class Order(models.Model):
     _inherit = 'pos.order'
 
     ml_print_sequence = fields.Integer(copy=False, readonly=True)
-    ml_ticket_reference = fields.Char(string='Preparation order number', copy=False,
-                                     readonly=True, index=True, groups='base.group_system')
+    ml_ticket_reference = fields.Char(string='Order number', copy=False,
+                                     readonly=True, index=True)
     _unique_ml_ticket_reference = models.Constraint(
         'unique(company_id, ml_ticket_reference)',
         'The preparation order number must be unique within the company.')
 
     @api.model_create_multi
     def create(self, vals_list):
-        # POS sync sends cached fields, notably False for fields created on the
-        # server since the register loaded. Never accept a ticket ID from RPC.
-        return super().create([
-            {key: value for key, value in vals.items() if key != 'ml_ticket_reference'}
-            for vals in vals_list
-        ])
+        # Ignore all client-supplied references, even during offline replay.
+        clean = []
+        for values in vals_list:
+            vals = dict(values)
+            reserved = vals.pop('ml_ticket_reference', None)
+            if isinstance(reserved, _ReservedNumber):
+                vals['ml_ticket_reference'] = str(reserved)
+            clean.append(vals)
+        orders = super().create(clean)
+        for order in orders:
+            order._ticket_reference()
+        return orders
+
+    @api.model
+    def _reserved_menu_number(self, reference):
+        return _ReservedNumber(reference)
+
+    def _prepare_invoice_vals(self):
+        vals = super()._prepare_invoice_vals()
+        if any(self.mapped('ml_ticket_reference')):
+            vals['invoice_origin'] = ', '.join(
+                order.ml_ticket_reference or order.pos_reference or order.name for order in self)
+        return vals
 
     def write(self, vals):
         if 'ml_ticket_reference' in vals:
@@ -63,12 +84,19 @@ class Order(models.Model):
         return super().write(vals)
 
     def _ticket_reference(self):
-        # Called only after _order_for_print has checked access and locked this
-        # order. Allocate once; later tickets never consume another number.
+        # Called on a new or locked order. Reprints never allocate again.
         order = self.sudo()
         if order.ml_ticket_reference:
             return order.ml_ticket_reference
-        period = business_month(order.date_order or fields.Datetime.now())
+        reference = order._reserve_monthly_number(order.company_id, order.date_order)
+        # Only this private allocator may write the number; bypass our
+        # client-write guard while preserving the rest of Odoo's ORM hooks.
+        super(Order, order).write({'ml_ticket_reference': reference})
+        return reference
+
+    @api.model
+    def _reserve_monthly_number(self, company, created):
+        period = business_month(created or fields.Datetime.now())
         # A unique company/month row serializes different orders, including
         # requests from multiple registers. PostgreSQL detects concurrent
         # repeatable-read conflicts and Odoo retries the transaction.
@@ -78,12 +106,8 @@ class Order(models.Model):
                ON CONFLICT (company_id, period) DO UPDATE
                SET last_number = moonlight_print_month.last_number + 1
                RETURNING last_number''',
-            (order.company_id.id, period))
-        reference = short_reference(period, self.env.cr.fetchone()[0])
-        # Only this private allocator may write the number; bypass our
-        # client-write guard while preserving the rest of Odoo's ORM hooks.
-        super(Order, order).write({'ml_ticket_reference': reference})
-        return reference
+            (company.id, period))
+        return short_reference(period, self.env.cr.fetchone()[0])
 
     def _print_rows(self):
         self.ensure_one()

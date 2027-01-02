@@ -50,6 +50,17 @@ class TestOnline(TestPoSCommon):
         key = self.queue.claim_online(self.pos_session.id,ref) if accept else False
         return self.queue.assign_online(self.pos_session.id,ref,self.staff.id,accept,self.table.id if accept else False,key)
 
+    def test_reserved_number_survives_acceptance(self):
+        reserve = self.env['pos.order']._reserve_monthly_number
+        number = reserve(self.company, self.row.create_date)
+        self.row.payload = dict(self.row.payload, monthly_number=number, monthly_company=self.company.id)
+        self.assertEqual(self.row._display_number(), number)
+        order = self.env['pos.order'].browse(self._decide('A'))
+        self.assertEqual(order.ml_ticket_reference, number)
+        self.assertEqual(order._ticket_reference(), number)
+        self.assertNotEqual(order.pos_reference, number)
+        self.assertEqual(self.row.reference, 'A')
+
     def test_dine(self):
         self.row.payload = dict(self.row.payload, number=42)
         inbox = self.queue.inbox(self.pos_session.id)['orders']

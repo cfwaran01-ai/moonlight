@@ -124,7 +124,7 @@ class TestPrinting(TestPoSCommon):
         january = create_order(datetime(2027, 1, 31, 20, 59, 59))
         february = create_order(datetime(2027, 1, 31, 21))
         another = create_order(datetime(2027, 1, 31, 21, 1))
-        self.assertFalse(january.ml_ticket_reference)
+        self.assertEqual(january.ml_ticket_reference, '27.01.001')
         self.assertEqual(number(january), '27.01.001')
         self.assertEqual(number(february), '27.02.001')
         self.assertEqual(number(another), '27.02.002')

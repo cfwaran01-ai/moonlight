@@ -1,0 +1,18 @@
+<templates xml:space="preserve">
+    <t t-name="moonlight_kitchen.MonthlyTicket" t-inherit="point_of_sale.TicketScreen" t-inherit-mode="extension">
+        <xpath expr="//td//t[@t-esc='order.pos_reference']" position="attributes">
+            <attribute name="t-esc">order.ml_ticket_reference || order.pos_reference</attribute>
+        </xpath>
+        <xpath expr="//div[hasclass('order-name')]//t[@t-esc='order.pos_reference']" position="attributes">
+            <attribute name="t-esc">order.ml_ticket_reference || order.pos_reference</attribute>
+        </xpath>
+    </t>
+    <t t-name="moonlight_kitchen.MonthlyReceipt" t-inherit="point_of_sale.ReceiptHeader" t-inherit-mode="extension">
+        <xpath expr="//t[@t-out='order.pos_reference']" position="attributes">
+            <attribute name="t-out">order.ml_ticket_reference || order.pos_reference</attribute>
+        </xpath>
+        <xpath expr="//span[hasclass('tracking-number')]" position="attributes">
+            <attribute name="t-esc">order.ml_ticket_reference || order.tracking_number</attribute>
+        </xpath>
+    </t>
+</templates>
