@@ -39,14 +39,23 @@ Run python -m unittest discover -s tests and node tests/kitchen_client.mjs local
 
 
 
-### Compact order number
+### Shared order number
 
-New preparation print requests display `YY.MM.NNN`, for example
-`27.01.001`. This is a stored per-company order reference, assigned once at
-the first preparation print request. The period is the order's date in
-Africa/Mogadishu; each new month starts at 001 and numbers above 999 expand
-without truncation. Kitchen, Barista, retries, additions, cancellations and
-replacement copies share that reference. Historical batch payloads and Odoo's
-native POS references are not rewritten; a legacy order gets a new compact
-reference when a new print request is prepared. Monthly counters are allocated
-atomically in PostgreSQL inside the print transaction under unique constraints.
+Every server-saved POS order receives a unique company/month reference
+in the format `YY.MM.NNN`, e.g. `27.01.001`. The business month is
+Africa/Mogadishu, and the sequence expands beyond 999 without truncation.
+POS Orders (desktop/mobile), order search, kitchen board, kitchen/barista
+tickets, customer receipts, backend orders and linked invoice forms use
+the same reference. Odoo's native identifiers, original invoice/receipt
+numbers, payment references and prior print payloads remain unchanged.
+Receipts retain the separate native ticket identifier required by Odoo's
+invoice-request portal; it is not the new order number.
+
+On install or upgrade, existing POS orders with no compact number are
+backfilled in date order within each company. Previously assigned numbers
+remain fixed. Backfill does not rewrite archived source records. New
+numbers are allocated atomically on the server; offline orders display
+Pending sync until saved, then use the assigned number. Refresh an old
+register after upgrade. Deleted or empty saved orders can leave gaps;
+numbers are never recycled. The digital menu's external tracking token
+remains distinct from an accepted order's POS number.

@@ -127,6 +127,14 @@ with sync_playwright() as p:
         page.emulate_media(media='screen')
         page.locator('.ml-print-root').evaluate('el => el.remove()')
         print('SEQUENTIAL_TICKETS_COPY_AND_CROSSED_OUT_PASS')
+        # The short number must also appear in the list shown on mobile/desktop.
+        page.locator('.orders-button:visible').first.click()
+        short = reference.removeprefix('Order ')
+        page.locator('.ticket-screen .order-name:visible').filter(has_text=short).first.wait_for(timeout=15000)
+        print('DESKTOP_ORDER_LIST_NUMBER_PASS', short)
+        page.set_viewport_size({'width':390,'height':844})
+        page.locator('.ticket-screen .order-name:visible').filter(has_text=short).first.wait_for(timeout=15000)
+        print('MOBILE_ORDER_LIST_NUMBER_PASS', short)
         assert not alerts, alerts
         print('POS_BROWSER_PASS')
     except Exception:

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="moonlight_kitchen.OrderNumberTicketScreen" t-inherit="point_of_sale.TicketScreen" t-inherit-mode="extension">
+        <xpath expr="//td[contains(@class, 'order-name')]//t[@t-esc='order.pos_reference']" position="replace">
+            <t t-if="order.ml_ticket_reference" t-esc="order.ml_ticket_reference"/>
+            <t t-else="">Pending sync</t>
+        </xpath>
+        <xpath expr="//div[contains(@class, 'order-name')]//t[@t-esc='order.pos_reference']" position="replace">
+            <t t-if="order.ml_ticket_reference" t-esc="order.ml_ticket_reference"/>
+            <t t-else="">Pending sync</t>
+        </xpath>
+    </t>
+    <t t-name="moonlight_kitchen.OrderNumberReceipt" t-inherit="point_of_sale.ReceiptHeader" t-inherit-mode="extension">
+        <xpath expr="//span[contains(@class, 'pos-receipt-vat')]" position="before">
+            <div class="ml-receipt-order-number fw-bold">
+                Order <t t-if="order.ml_ticket_reference" t-esc="order.ml_ticket_reference"/>
+                <t t-else="">(pending sync)</t>
+            </div>
+        </xpath>
+        <!-- Keep the original receipt/ticket identifier for Odoo's invoice
+             request portal, payment reconciliation and offline recovery. -->
+        <xpath expr="//div[@t-if='order.tracking_number and order.config.displayTrackingNumber and !order.config.displayBigTrackingNumber']" position="attributes">
+            <attribute name="t-if">!order.ml_ticket_reference and order.tracking_number and order.config.displayTrackingNumber and !order.config.displayBigTrackingNumber</attribute>
+        </xpath>
+    </t>
+</templates>

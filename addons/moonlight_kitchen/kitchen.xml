@@ -29,4 +29,70 @@
     </record>
     <menuitem id="print_history" name="Kitchen Print History" action="history_action"
               groups="base.group_system" sequence="13"/>
+    <record id="order_number_pos_list" model="ir.ui.view">
+        <field name="name">pos.order.moonlight.number.list</field>
+        <field name="model">pos.order</field>
+        <field name="inherit_id" ref="point_of_sale.view_pos_order_tree"/>
+        <field name="arch" type="xml">
+            <field name="pos_reference" position="before">
+                <field name="ml_ticket_reference" decoration-bf="1"/>
+            </field>
+            <field name="pos_reference" position="attributes">
+                <attribute name="optional">hide</attribute>
+            </field>
+            <field name="name" position="attributes">
+                <attribute name="optional">hide</attribute>
+            </field>
+        </field>
+    </record>
+    <record id="order_number_pos_form" model="ir.ui.view">
+        <field name="name">pos.order.moonlight.number.form</field>
+        <field name="model">pos.order</field>
+        <field name="inherit_id" ref="point_of_sale.view_pos_pos_form"/>
+        <field name="arch" type="xml">
+            <field name="pos_reference" position="before">
+                <field name="ml_ticket_reference"/>
+            </field>
+        </field>
+    </record>
+    <record id="order_number_pos_kanban" model="ir.ui.view">
+        <field name="name">pos.order.moonlight.number.kanban</field>
+        <field name="model">pos.order</field>
+        <field name="inherit_id" ref="point_of_sale.view_pos_order_kanban"/>
+        <field name="arch" type="xml">
+            <field name="pos_reference" position="replace">
+                <field name="ml_ticket_reference"/>
+            </field>
+        </field>
+    </record>
+    <record id="order_number_pos_search" model="ir.ui.view">
+        <field name="name">pos.order.moonlight.number.search</field>
+        <field name="model">pos.order</field>
+        <field name="inherit_id" ref="point_of_sale.view_pos_order_filter"/>
+        <field name="arch" type="xml">
+            <field name="pos_reference" position="before">
+                <field name="ml_ticket_reference"/>
+            </field>
+        </field>
+    </record>
+    <record id="order_number_pos_search_simple" model="ir.ui.view">
+        <field name="name">pos.order.moonlight.number.search.simple</field>
+        <field name="model">pos.order</field>
+        <field name="inherit_id" ref="point_of_sale.view_pos_order_search"/>
+        <field name="arch" type="xml">
+            <field name="name" position="before">
+                <field name="ml_ticket_reference"/>
+            </field>
+        </field>
+    </record>
+    <record id="order_number_invoice_form" model="ir.ui.view">
+        <field name="name">account.move.moonlight.order.numbers</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="arch" type="xml">
+            <field name="invoice_origin" position="after">
+                <field name="ml_pos_order_numbers" invisible="not ml_pos_order_numbers"/>
+            </field>
+        </field>
+    </record>
 </odoo>
