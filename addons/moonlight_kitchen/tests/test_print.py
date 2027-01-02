@@ -40,6 +40,12 @@ class TestPrinting(TestPoSCommon):
                     self.assertTrue(operator.finish(job['id'], job['token'], 'submitted:' + section))
 
         native_reference = order.pos_reference
+        self.assertEqual(order.ml_ticket_reference, '27.01.001')
+        readback = order.with_user(cashier).read(['ml_ticket_reference', 'pos_reference'])[0]
+        self.assertEqual(readback['ml_ticket_reference'], '27.01.001')
+        self.assertEqual(readback['pos_reference'], native_reference)
+        self.assertIn('ml_ticket_reference', order.with_user(cashier)._load_pos_data_read(
+            order.with_user(cashier), self.config)[0])
         job = claim()
         self.assertEqual(job['payload']['order'], '27.01.001')
         self.assertEqual(order.pos_reference, native_reference)
@@ -124,7 +130,9 @@ class TestPrinting(TestPoSCommon):
         january = create_order(datetime(2027, 1, 31, 20, 59, 59))
         february = create_order(datetime(2027, 1, 31, 21))
         another = create_order(datetime(2027, 1, 31, 21, 1))
-        self.assertFalse(january.ml_ticket_reference)
+        self.assertEqual(january.ml_ticket_reference, '27.01.001')
+        self.assertEqual(february.ml_ticket_reference, '27.02.001')
+        self.assertEqual(another.ml_ticket_reference, '27.02.002')
         self.assertEqual(number(january), '27.01.001')
         self.assertEqual(number(february), '27.02.001')
         self.assertEqual(number(another), '27.02.002')
@@ -134,3 +142,26 @@ class TestPrinting(TestPoSCommon):
             (self.company.id, '2027-02'))
         self.assertEqual(number(create_order(datetime(2027, 2, 1, 1))), '27.02.1000')
         self.assertEqual(number(another), '27.02.002')
+
+    def test_backfill_existing_orders_and_untrusted_input(self):
+        self.config = self.basic_config
+        self.open_new_session()
+        Order = self.env['pos.order']
+        vals = dict(session_id=self.pos_session.id, date_order=datetime(2027, 3, 1, 10),
+                    amount_total=0, amount_paid=0, amount_tax=0, amount_return=0)
+        old = Order.create(dict(vals, ml_ticket_reference='00.00.001'))
+        kept = Order.with_context(default_ml_ticket_reference='00.00.002').create(vals)
+        self.assertEqual(old.ml_ticket_reference, '27.03.001')
+        self.assertEqual(kept.ml_ticket_reference, '27.03.002')
+        original_native = old.pos_reference
+        old.flush_recordset(['ml_ticket_reference'])
+        self.env.cr.execute("UPDATE pos_order SET ml_ticket_reference=NULL WHERE id=%s", (old.id,))
+        old.invalidate_recordset(['ml_ticket_reference'])
+        Order._ml_backfill_order_numbers()
+        self.assertEqual(old.ml_ticket_reference, '27.03.003')
+        self.assertEqual(kept.ml_ticket_reference, '27.03.002')
+        self.assertEqual(old.pos_reference, original_native)
+        Order._ml_backfill_order_numbers()
+        self.assertEqual(old.ml_ticket_reference, '27.03.003')
+        new_order = Order.create(vals)
+        self.assertEqual(new_order.ml_ticket_reference, '27.03.004')

@@ -37,7 +37,7 @@ class KitchenProgress(models.Model):
             if stage != 'done':
                 out.append(dict(data, tracked=bool(order.config_id.ml_paper), id=order.id, stage=stage, changed=changed,
                                 table=order.table_id.table_number or 'Takeaway',
-                                ref=order.pos_reference or order.name))
+                                ref=order.ml_ticket_reference or order.pos_reference or order.name))
         return out
 
     @api.model

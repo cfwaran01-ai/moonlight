@@ -42,20 +42,25 @@ class Order(models.Model):
     _inherit = 'pos.order'
 
     ml_print_sequence = fields.Integer(copy=False, readonly=True)
-    ml_ticket_reference = fields.Char(string='Preparation order number', copy=False,
-                                     readonly=True, index=True, groups='base.group_system')
+    ml_ticket_reference = fields.Char(string='Order number', copy=False,
+                                     readonly=True, index=True)
     _unique_ml_ticket_reference = models.Constraint(
         'unique(company_id, ml_ticket_reference)',
-        'The preparation order number must be unique within the company.')
+        'The order number must be unique within the company.')
 
     @api.model_create_multi
     def create(self, vals_list):
         # POS sync sends cached fields, notably False for fields created on the
         # server since the register loaded. Never accept a ticket ID from RPC.
-        return super().create([
-            {key: value for key, value in vals.items() if key != 'ml_ticket_reference'}
+        orders = super().create([
+            dict(vals, ml_ticket_reference=False)
             for vals in vals_list
         ])
+        # Allocate as soon as an order is persisted, not at first printing.
+        # New records are already protected by their insert transaction.
+        for order in orders.sorted(lambda r: (r.company_id.id, r.date_order, r.id)):
+            order._ticket_reference()
+        return orders
 
     def write(self, vals):
         if 'ml_ticket_reference' in vals:
@@ -63,11 +68,22 @@ class Order(models.Model):
         return super().write(vals)
 
     def _ticket_reference(self):
-        # Called only after _order_for_print has checked access and locked this
-        # order. Allocate once; later tickets never consume another number.
+        self.ensure_one()
+        # Private allocator. The caller either just created the order, checked
+        # print access, or is the isolated upgrade. Lock before allocation so
+        # two callers cannot reserve different references for the same order.
         order = self.sudo()
         if order.ml_ticket_reference:
             return order.ml_ticket_reference
+        order.flush_recordset(['ml_ticket_reference'])
+        self.env.cr.execute('SELECT ml_ticket_reference FROM pos_order WHERE id=%s FOR UPDATE',
+                            (order.id,))
+        row = self.env.cr.fetchone()
+        if not row:
+            raise UserError('Order no longer available.')
+        if row[0]:
+            order.invalidate_recordset(['ml_ticket_reference'])
+            return row[0]
         period = business_month(order.date_order or fields.Datetime.now())
         # A unique company/month row serializes different orders, including
         # requests from multiple registers. PostgreSQL detects concurrent
@@ -84,6 +100,21 @@ class Order(models.Model):
         # client-write guard while preserving the rest of Odoo's ORM hooks.
         super(Order, order).write({'ml_ticket_reference': reference})
         return reference
+
+    @api.model
+    def _ml_backfill_order_numbers(self):
+        """Upgrade/install only: preserve every previously assigned reference."""
+        for order in self.sudo().search([('ml_ticket_reference', '=', False)],
+                                       order='company_id, date_order, id'):
+            order._ticket_reference()
+
+    @api.model
+    def _load_pos_data_fields(self, config):
+        fields_list = super()._load_pos_data_fields(config)
+        # [] is Odoo's sentinel meaning all readable fields.
+        if fields_list and 'ml_ticket_reference' not in fields_list:
+            return [*fields_list, 'ml_ticket_reference']
+        return fields_list
 
     def _print_rows(self):
         self.ensure_one()
@@ -326,3 +357,20 @@ class Batch(models.Model):
                 for b in rows]
 
 
+
+
+class AccountMove(models.Model):
+    _inherit = 'account.move'
+
+    ml_pos_order_numbers = fields.Char(string='POS order numbers',
+                                      compute='_compute_ml_pos_order_numbers',
+                                      compute_sudo=True)
+
+    @api.depends('pos_order_ids.ml_ticket_reference')
+    def _compute_ml_pos_order_numbers(self):
+        for move in self:
+            # The invoice already links these orders. Do not change its legal
+            # number, origin, payment reference or journal entry identifiers.
+            linked = move.pos_order_ids.filtered(lambda o: o.company_id == move.company_id)
+            move.ml_pos_order_numbers = ', '.join(
+                sorted(set(filter(None, linked.mapped('ml_ticket_reference')))))

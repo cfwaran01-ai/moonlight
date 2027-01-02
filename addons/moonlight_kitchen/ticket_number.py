@@ -1,4 +1,4 @@
-"""The preparation-ticket reference deliberately differs from Odoo's POS ID."""
+"""The shared order number deliberately differs from Odoo's internal POS ID."""
 from datetime import timezone
 from zoneinfo import ZoneInfo
 
