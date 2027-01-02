@@ -38,6 +38,10 @@ class Config(models.Model):
                 raise ValidationError('Use distinct sections and disable native preparation printers to prevent duplicates.')
 
 
+class _ReservedNumber(str):
+    """Private marker for a server-side reservation. RPC strings never carry it."""
+
+
 class Order(models.Model):
     _inherit = 'pos.order'
 
@@ -53,7 +57,9 @@ class Order(models.Model):
         # POS sync sends cached fields, notably False for fields created on the
         # server since the register loaded. Never accept a ticket ID from RPC.
         orders = super().create([
-            dict(vals, ml_ticket_reference=False)
+            dict(vals, ml_ticket_reference=(
+                str(vals['ml_ticket_reference'])
+                if isinstance(vals.get('ml_ticket_reference'), _ReservedNumber) else False))
             for vals in vals_list
         ])
         # Allocate as soon as an order is persisted, not at first printing.
@@ -84,7 +90,19 @@ class Order(models.Model):
         if row[0]:
             order.invalidate_recordset(['ml_ticket_reference'])
             return row[0]
-        period = business_month(order.date_order or fields.Datetime.now())
+        reference = order._reserve_monthly_number(order.company_id, order.date_order)
+        # Only this private allocator may write the number; bypass our
+        # client-write guard while preserving the rest of Odoo's ORM hooks.
+        super(Order, order).write({'ml_ticket_reference': reference})
+        return reference
+
+    @api.model
+    def _reserved_menu_number(self, reference):
+        return _ReservedNumber(reference)
+
+    @api.model
+    def _reserve_monthly_number(self, company, created):
+        period = business_month(created or fields.Datetime.now())
         # A unique company/month row serializes different orders, including
         # requests from multiple registers. PostgreSQL detects concurrent
         # repeatable-read conflicts and Odoo retries the transaction.
@@ -94,12 +112,8 @@ class Order(models.Model):
                ON CONFLICT (company_id, period) DO UPDATE
                SET last_number = moonlight_print_month.last_number + 1
                RETURNING last_number''',
-            (order.company_id.id, period))
-        reference = short_reference(period, self.env.cr.fetchone()[0])
-        # Only this private allocator may write the number; bypass our
-        # client-write guard while preserving the rest of Odoo's ORM hooks.
-        super(Order, order).write({'ml_ticket_reference': reference})
-        return reference
+            (company.id, period))
+        return short_reference(period, self.env.cr.fetchone()[0])
 
     @api.model
     def _ml_backfill_order_numbers(self):
